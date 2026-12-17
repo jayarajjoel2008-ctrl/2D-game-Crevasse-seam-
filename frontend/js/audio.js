@@ -1,11 +1,36 @@
 (() => {
   const CS = (window.CrevasseSeam = window.CrevasseSeam || {});
 
+  function computeWindAudioParams(windForce, isShearActive = false) {
+    const absWind = Math.abs(windForce || 0);
+    const intensity = Math.min(1.25, absWind / 48);
+    const shearBoost = isShearActive ? 0.14 : 0;
+    const effective = Math.min(1.35, intensity + shearBoost);
+
+    const gain = 0.008 + effective * 0.056;
+    const filterFreq = 190 + effective * 490;
+    const filterQ = 1.5 + effective * 1.4;
+    const playbackRate = 0.84 + Math.min(0.48, effective * 0.38);
+    const whistleFreq = 175 + effective * 240;
+    const whistleGain = effective > 0.45 ? (effective - 0.45) * 0.022 : 0.0001;
+
+    return {
+      intensity,
+      gain,
+      filterFreq,
+      filterQ,
+      playbackRate,
+      whistleFreq,
+      whistleGain,
+    };
+  }
+
   class SoundEngine {
     constructor() {
       this.ctx = null;
       this.noiseBuffer = null;
       this.muted = false;
+      this.windNodes = null;
     }
 
     isMuted() {
@@ -14,11 +39,22 @@
 
     setMuted(m) {
       this.muted = Boolean(m);
+      if (this.muted) {
+        this.silenceWind();
+      }
     }
 
     toggleMute() {
       this.muted = !this.muted;
+      if (this.muted) {
+        this.silenceWind();
+      }
       return this.muted;
+    }
+
+    unlock() {
+      if (this.muted || typeof window === 'undefined') return null;
+      return this.ensureContext();
     }
 
     ensureContext() {
@@ -148,6 +184,141 @@
       this.tone(freqStart, freqEnd, duration, 'triangle', gainPeak * 0.45, delay);
     }
 
+    ensureWindNodes(ctx) {
+      if (this.windNodes) return this.windNodes;
+      const buffer = this.getNoiseBuffer(ctx);
+      if (
+        !buffer ||
+        typeof ctx.createBufferSource !== 'function' ||
+        typeof ctx.createBiquadFilter !== 'function' ||
+        typeof ctx.createGain !== 'function'
+      ) {
+        return null;
+      }
+
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(220, now);
+      filter.Q.setValueAtTime(1.6, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now);
+
+      let whistleOsc = null;
+      let whistleGain = null;
+      if (typeof ctx.createOscillator === 'function') {
+        whistleOsc = ctx.createOscillator();
+        whistleOsc.type = 'sine';
+        whistleOsc.frequency.setValueAtTime(200, now);
+
+        whistleGain = ctx.createGain();
+        whistleGain.gain.setValueAtTime(0.0001, now);
+
+        whistleOsc.connect(whistleGain);
+        whistleGain.connect(ctx.destination);
+        whistleOsc.start(now);
+      }
+
+      this.windNodes = {
+        src,
+        filter,
+        gain,
+        whistleOsc,
+        whistleGain,
+      };
+      return this.windNodes;
+    }
+
+    silenceWind() {
+      if (!this.ctx || !this.windNodes) return;
+      const now = this.ctx.currentTime;
+      const { gain, whistleGain } = this.windNodes;
+      if (typeof gain.gain.setTargetAtTime === 'function') {
+        gain.gain.setTargetAtTime(0.0001, now, 0.04);
+      } else {
+        gain.gain.setValueAtTime(0.0001, now);
+      }
+      if (whistleGain) {
+        if (typeof whistleGain.gain.setTargetAtTime === 'function') {
+          whistleGain.gain.setTargetAtTime(0.0001, now, 0.04);
+        } else {
+          whistleGain.gain.setValueAtTime(0.0001, now);
+        }
+      }
+    }
+
+    /**
+     * Modulates the continuous alpine wind loop's volume, bandpass cutoff,
+     * playback pitch, and high-gust whistle proportional to wind shear force.
+     */
+    updateWind(windForce, active, isShearActive = false) {
+      if (this.muted || !active) {
+        this.silenceWind();
+        return;
+      }
+      if (!this.ctx) return;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+
+      const nodes = this.ensureWindNodes(this.ctx);
+      if (!nodes) return;
+
+      const params = computeWindAudioParams(windForce, isShearActive);
+      const now = this.ctx.currentTime;
+      const smooth = 0.08;
+
+      if (typeof nodes.gain.gain.setTargetAtTime === 'function') {
+        nodes.gain.gain.setTargetAtTime(params.gain, now, smooth);
+        nodes.filter.frequency.setTargetAtTime(params.filterFreq, now, smooth);
+        nodes.filter.Q.setTargetAtTime(params.filterQ, now, smooth);
+      } else {
+        nodes.gain.gain.setValueAtTime(params.gain, now);
+        nodes.filter.frequency.setValueAtTime(params.filterFreq, now);
+        nodes.filter.Q.setValueAtTime(params.filterQ, now);
+      }
+
+      if (nodes.src.playbackRate) {
+        if (typeof nodes.src.playbackRate.setTargetAtTime === 'function') {
+          nodes.src.playbackRate.setTargetAtTime(params.playbackRate, now, smooth);
+        } else {
+          nodes.src.playbackRate.setValueAtTime(params.playbackRate, now);
+        }
+      }
+
+      if (nodes.whistleOsc && nodes.whistleGain) {
+        if (typeof nodes.whistleOsc.frequency.setTargetAtTime === 'function') {
+          nodes.whistleOsc.frequency.setTargetAtTime(
+            params.whistleFreq,
+            now,
+            smooth
+          );
+          nodes.whistleGain.gain.setTargetAtTime(
+            params.whistleGain,
+            now,
+            smooth
+          );
+        } else {
+          nodes.whistleOsc.frequency.setValueAtTime(params.whistleFreq, now);
+          nodes.whistleGain.gain.setValueAtTime(params.whistleGain, now);
+        }
+      }
+    }
+
+    stopWind() {
+      this.silenceWind();
+    }
+
     playCast() {
       const jitter = 0.94 + Math.random() * 0.12;
       this.tone(320 * jitter, 580 * jitter, 0.11, 'triangle', 0.07);
@@ -211,6 +382,7 @@
     }
   }
 
+  CS.computeWindAudioParams = computeWindAudioParams;
   CS.SoundEngine = SoundEngine;
   CS.soundEngine = new SoundEngine();
 })();

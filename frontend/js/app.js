@@ -103,12 +103,16 @@
 
     function setPhase(nextPhase) {
       appState.phase = nextPhase;
+      if (nextPhase !== 'playing') {
+        CS.soundEngine.stopWind();
+      }
       forceRedraw = true;
       syncUi();
       kickLoop();
     }
 
     function startLevel(levelId) {
+      CS.soundEngine.unlock();
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -241,6 +245,7 @@
 
     // Unified Keyboard & Focus-Loss Hygiene
     window.addEventListener('keydown', (e) => {
+      CS.soundEngine.unlock();
       const code = e.code;
 
       if (appState.phase === 'gallery') {
@@ -330,6 +335,7 @@
     document.addEventListener('visibilitychange', () => {
       clearInputs();
       if (document.hidden) {
+        CS.soundEngine.stopWind();
         window.clearTimeout(timeoutId);
         if (rafId) {
           cancelAnimationFrame(rafId);
@@ -352,6 +358,7 @@
     });
 
     canvas.addEventListener('pointerdown', (e) => {
+      CS.soundEngine.unlock();
       if (appState.phase !== 'playing') return;
       const pt = screenToWorld(e.clientX, e.clientY);
       if (!pt) return;
@@ -587,7 +594,17 @@
           }
         }
 
+        const shearActive = sim.cornices.some(
+          (c) => c.phase === 'telegraph' || c.phase === 'shearing'
+        );
+        CS.soundEngine.updateWind(
+          sim.wind.currentForce,
+          sim.outcome === 'none',
+          shearActive
+        );
+
         if (sim.outcome !== 'none' && lastOutcome === 'none') {
+          CS.soundEngine.stopWind();
           lastOutcome = sim.outcome;
           appState.hud = CS.buildHudSnapshot(sim);
           appState.phase = 'gameover';
