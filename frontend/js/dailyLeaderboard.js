@@ -108,10 +108,65 @@
     };
   }
 
+  async function fetchRemoteDailyLeaderboard(dateKey) {
+    if (
+      typeof window === 'undefined' ||
+      typeof fetch !== 'function' ||
+      window.location.protocol === 'file:'
+    ) {
+      return null;
+    }
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 1500);
+      const res = await fetch(`/api/daily?date=${encodeURIComponent(dateKey)}`, {
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data && Array.isArray(data.scores) ? data.scores : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function submitRemoteDailyScore(payload) {
+    if (
+      typeof window === 'undefined' ||
+      typeof fetch !== 'function' ||
+      window.location.protocol === 'file:'
+    ) {
+      return null;
+    }
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 2000);
+      const res = await fetch('/api/daily/scores', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data || !Array.isArray(data.scores)) return null;
+      return {
+        scores: data.scores,
+        rank: typeof data.rank === 'number' ? data.rank : 1,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   CS.loadBestTimes = loadBestTimes;
   CS.saveBestTime = saveBestTime;
   CS.loadCallsign = loadCallsign;
   CS.saveCallsign = saveCallsign;
   CS.loadLocalDailyBest = loadLocalDailyBest;
   CS.recordLocalDailyScore = recordLocalDailyScore;
+  CS.fetchRemoteDailyLeaderboard = fetchRemoteDailyLeaderboard;
+  CS.submitRemoteDailyScore = submitRemoteDailyScore;
 })();

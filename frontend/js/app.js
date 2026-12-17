@@ -514,19 +514,27 @@
             CS.soundEngine.playVictory();
             if (sim.isDailyChallenge && sim.dailyDateKey) {
               const finalScore = CS.computeChallengeScore(sim);
-              const saved = CS.recordLocalDailyScore({
+              const payload = {
                 dateKey: sim.dailyDateKey,
                 playerName: CS.saveCallsign(appState.callsign),
                 score: finalScore,
                 elapsed: Number(sim.elapsed.toFixed(2)),
                 spoolRemaining: Number(sim.spool.toFixed(1)),
                 shearCount: sim.shearCount,
-              });
+              };
+              const saved = CS.recordLocalDailyScore(payload);
               appState.dailyBestScore = saved.record.bestScore;
               appState.dailyBestTime = saved.record.bestTime;
               appState.dailyLeaderboard = saved.record.entries;
               appState.isNewDailyBest = saved.isNewBest;
               appState.dailyRank = saved.rank;
+              CS.submitRemoteDailyScore(payload).then((remote) => {
+                if (remote) {
+                  appState.dailyLeaderboard = remote.scores;
+                  appState.dailyRank = remote.rank;
+                  syncUi();
+                }
+              });
             } else {
               appState.bestTimes = {
                 ...CS.saveBestTime(sim.levelId, sim.elapsed),
@@ -600,6 +608,12 @@
       gallery.open();
     }
     syncUi();
+    CS.fetchRemoteDailyLeaderboard(dailyDateKey).then((remote) => {
+      if (remote && remote.length > 0) {
+        appState.dailyLeaderboard = remote;
+        syncUi();
+      }
+    });
     rafId = requestAnimationFrame(frame);
 
     window.addEventListener('beforeunload', () => {
