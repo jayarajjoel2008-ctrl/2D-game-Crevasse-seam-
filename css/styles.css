@@ -430,6 +430,11 @@ input {
   color: #fb7185;
 }
 
+.spool-value.is-critical {
+  color: #fda4af;
+  animation: spoolValueGlow 0.75s ease-in-out infinite alternate;
+}
+
 .spool-track {
   position: relative;
   height: 0.625rem;
@@ -438,6 +443,11 @@ input {
   background: #1e293b;
   overflow: hidden;
   margin-top: 0.25rem;
+}
+
+.spool-track.is-critical {
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.65);
+  animation: spoolTrackGlow 0.75s ease-in-out infinite alternate;
 }
 
 .spool-ghost {
@@ -455,6 +465,29 @@ input {
 
 .spool-fill.is-low {
   background: #f43f5e;
+}
+
+.spool-fill.is-critical {
+  background: linear-gradient(90deg, #e11d48, #fb7185, #fde047);
+  box-shadow: 0 0 12px rgba(251, 113, 133, 0.9);
+}
+
+@keyframes spoolTrackGlow {
+  from {
+    box-shadow: 0 0 6px rgba(244, 63, 94, 0.45), 0 0 12px rgba(244, 63, 94, 0.25);
+  }
+  to {
+    box-shadow: 0 0 14px rgba(251, 113, 133, 0.95), 0 0 26px rgba(244, 63, 94, 0.6);
+  }
+}
+
+@keyframes spoolValueGlow {
+  from {
+    text-shadow: 0 0 4px rgba(244, 63, 94, 0.35);
+  }
+  to {
+    text-shadow: 0 0 12px rgba(251, 113, 133, 0.95);
+  }
 }
 
 .hud-wind-time {

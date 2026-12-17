@@ -18,6 +18,7 @@
     const hudLevelKicker = document.getElementById('hud-level-kicker');
     const hudSeams = document.getElementById('hud-seams');
     const hudSpool = document.getElementById('hud-spool');
+    const spoolTrack = document.getElementById('spool-track');
     const spoolGhost = document.getElementById('spool-ghost');
     const spoolFill = document.getElementById('spool-fill');
     const hudWind = document.getElementById('hud-wind');
@@ -274,6 +275,7 @@
         Math.min(100, (hud.spool / Math.max(1, hud.maxSpool)) * 100)
       );
       const lowSpool = spoolPct <= 25;
+      const criticalSpool = spoolPct < 20;
 
       if (spoolPct !== lastSpoolPct) {
         lastSpoolPct = spoolPct;
@@ -287,10 +289,15 @@
       hudSpool.textContent = `${Math.round(hud.spool)}m`;
       hudSpool.className = `font-mono-tabular spool-value ${
         lowSpool ? 'is-low' : ''
-      }`;
+      } ${criticalSpool ? 'is-critical' : ''}`.trim();
+      if (spoolTrack) {
+        spoolTrack.classList.toggle('is-critical', criticalSpool);
+      }
       spoolGhost.style.width = `${Math.max(spoolPct, ghostWidth)}%`;
       spoolFill.style.width = `${spoolPct}%`;
-      spoolFill.className = `spool-fill ${lowSpool ? 'is-low' : ''}`;
+      spoolFill.className = `spool-fill ${lowSpool ? 'is-low' : ''} ${
+        criticalSpool ? 'is-critical' : ''
+      }`.trim();
 
       const windAbs = Math.round(Math.abs(hud.windForce));
       const windDir = hud.windForce >= 0 ? '→' : '←';

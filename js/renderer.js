@@ -491,8 +491,18 @@
     ctx.restore();
   }
 
-  function drawBobbin(ctx, bobbin, isActive, laneBottomY, aimPoint) {
+  function drawBobbin(
+    ctx,
+    bobbin,
+    isActive,
+    laneBottomY,
+    aimPoint,
+    spoolRatio = 1,
+    elapsed = 0
+  ) {
     ctx.save();
+    const isCritical = spoolRatio < 0.2;
+    const pulse = isCritical ? 0.5 + 0.5 * Math.sin(elapsed * 8.5) : 0;
 
     if (isActive && bobbin.hookState === 'idle') {
       const dirX = Math.cos(bobbin.aimAngle);
@@ -526,15 +536,27 @@
       const midY = (startY + endY) * 0.5;
       const sag = (1 - bobbin.threadTension) * 18;
 
-      ctx.strokeStyle =
-        bobbin.threadTension > 0.7 ? '#FCD34D' : '#F8FAFC';
-      ctx.lineWidth = 2.6 + bobbin.threadTension * 1.2;
+      ctx.save();
+      if (isCritical) {
+        ctx.shadowColor = `rgba(244, 63, 94, ${0.65 + pulse * 0.35})`;
+        ctx.shadowBlur = 8 + pulse * 10;
+      }
+      ctx.strokeStyle = isCritical
+        ? pulse > 0.5
+          ? '#FB7185'
+          : '#FCD34D'
+        : bobbin.threadTension > 0.7
+        ? '#FCD34D'
+        : '#F8FAFC';
+      ctx.lineWidth =
+        2.6 + bobbin.threadTension * 1.2 + (isCritical ? pulse * 0.9 : 0);
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.quadraticCurveTo(midX, midY + sag, endX, endY);
       ctx.stroke();
+      ctx.restore();
 
-      ctx.fillStyle = '#F59E0B';
+      ctx.fillStyle = isCritical && pulse > 0.5 ? '#FB7185' : '#F59E0B';
       ctx.beginPath();
       ctx.arc(endX, endY, 6, 0, Math.PI * 2);
       ctx.fill();
@@ -546,27 +568,47 @@
     ctx.translate(bobbin.x, bobbin.y);
 
     if (isActive) {
-      ctx.beginPath();
-      ctx.arc(0, 0, 27, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
+      ctx.save();
+      if (isCritical) {
+        ctx.shadowColor = `rgba(244, 63, 94, ${0.6 + pulse * 0.4})`;
+        ctx.shadowBlur = 10 + pulse * 14;
+        ctx.beginPath();
+        ctx.arc(0, 0, 27 + pulse * 5, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(251, 113, 133, ${0.55 + pulse * 0.45})`;
+        ctx.lineWidth = 2.5 + pulse * 1.8;
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, 27, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     ctx.fillStyle = isActive ? '#334155' : '#1E293B';
     drawRoundedRect(ctx, -22, -16, 44, 30, 8);
     ctx.fill();
-    ctx.strokeStyle = isActive ? '#FBBF24' : '#64748B';
+    ctx.strokeStyle = isActive
+      ? isCritical
+        ? '#FB7185'
+        : '#FBBF24'
+      : '#64748B';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.save();
     ctx.rotate(bobbin.wheelAngle);
-    ctx.fillStyle = isActive ? '#D99B38' : '#78623B';
+    ctx.fillStyle = isActive
+      ? isCritical && pulse > 0.5
+        ? '#E11D48'
+        : '#D99B38'
+      : '#78623B';
     ctx.beginPath();
     ctx.arc(0, -1, 13, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#FEF3C7';
+    ctx.strokeStyle = isCritical && isActive ? '#FECDD3' : '#FEF3C7';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -792,6 +834,7 @@
       drawPolarityBlock(ctx, blk, isHooked);
     }
 
+    const spoolRatio = state.spool / Math.max(1, state.maxSpool);
     for (let i = 0; i < state.bobbins.length; i++) {
       const b = state.bobbins[i];
       const lane = state.lanes[b.laneIndex];
@@ -801,7 +844,9 @@
         b,
         isActive,
         lane ? lane.crevasseBottomY : 600,
-        isActive ? aimWorld : null
+        isActive ? aimWorld : null,
+        isTitleMode ? 1 : spoolRatio,
+        state.elapsed
       );
     }
 
