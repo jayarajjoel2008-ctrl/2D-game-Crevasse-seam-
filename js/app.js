@@ -10,6 +10,7 @@
 
     const params = new URLSearchParams(window.location.search);
     const initialAutoStart = params.get('autostart') === '1';
+    const initialGallery = params.get('gallery') === '1';
     const initialDaily = params.get('daily') === '1';
     const requestedLevel = Number(params.get('level'));
     const initialLevelId =
@@ -31,7 +32,7 @@
     const initialDailyBest = CS.loadLocalDailyBest(dailyDateKey);
 
     const appState = {
-      phase: initialAutoStart ? 'playing' : 'title',
+      phase: initialAutoStart ? 'playing' : initialGallery ? 'gallery' : 'title',
       selectedLevel: initialLevelId,
       bestTimes: CS.loadBestTimes(),
       dailyConfig,
@@ -131,7 +132,17 @@
       syncUi();
     }
 
+    const gallery = CS.createGalleryController({
+      onClose() {
+        setPhase('title');
+      },
+    });
+
     const ui = CS.createUiController({
+      onOpenGallery() {
+        setPhase('gallery');
+        gallery.open();
+      },
       onSelectLevel(id) {
         appState.selectedLevel = id;
         sim = createSimForLevel(id);
@@ -185,6 +196,10 @@
     // Unified Keyboard & Focus-Loss Hygiene
     window.addEventListener('keydown', (e) => {
       const code = e.code;
+
+      if (appState.phase === 'gallery') {
+        return;
+      }
 
       if (appState.phase === 'title') {
         const tag = e.target && e.target.tagName;
@@ -367,11 +382,11 @@
 
       const curPhase = appState.phase;
 
-      if (curPhase === 'title' || curPhase === 'playing') {
+      if (curPhase === 'title' || curPhase === 'playing' || curPhase === 'gallery') {
         particles.emitSnowFlurries(rawDt, sim.wind.currentForce);
       }
 
-      if (curPhase === 'title') {
+      if (curPhase === 'title' || curPhase === 'gallery') {
         sim.elapsed += totalDt;
         sim.wind.currentForce = CS.computeWindFromState(sim.wind, sim.elapsed);
         const b = sim.bobbins[0];
@@ -489,7 +504,10 @@
       }
 
       const shouldRedraw =
-        curPhase === 'title' || curPhase === 'playing' || forceRedraw;
+        curPhase === 'title' ||
+        curPhase === 'gallery' ||
+        curPhase === 'playing' ||
+        forceRedraw;
 
       if (shouldRedraw) {
         forceRedraw = false;
@@ -502,7 +520,7 @@
           sim,
           particles,
           pointerWorld,
-          curPhase === 'title'
+          curPhase === 'title' || curPhase === 'gallery'
         );
         ctx.restore();
       }
@@ -525,6 +543,9 @@
       }
     }
 
+    if (initialGallery) {
+      gallery.open();
+    }
     syncUi();
     rafId = requestAnimationFrame(frame);
 

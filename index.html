@@ -79,14 +79,24 @@
               </div>
             </div>
 
-            <button
-              id="start-btn"
-              type="button"
-              data-start="true"
-              class="primary-start-btn"
-            >
-              Start Level 1
-            </button>
+            <div class="title-header-actions">
+              <button
+                id="open-gallery-btn"
+                type="button"
+                data-gallery-open="true"
+                class="secondary-gallery-btn"
+              >
+                Expedition Gallery
+              </button>
+              <button
+                id="start-btn"
+                type="button"
+                data-start="true"
+                class="primary-start-btn"
+              >
+                Start Level 1
+              </button>
+            </div>
           </div>
 
           <div id="level-grid" class="level-grid"></div>
@@ -302,6 +312,129 @@
           <div id="modal-actions" class="modal-actions"></div>
         </div>
       </section>
+      <!-- Alpine Photo Gallery Screen -->
+      <section id="gallery-overlay" class="gallery-overlay hidden" aria-label="Alpine Photo Gallery">
+        <div class="gallery-shell">
+          <header class="gallery-header">
+            <div>
+              <div class="gallery-kicker">Archival Field Plates · Imagen</div>
+              <h2 class="font-display gallery-title">Alpine Photo Gallery</h2>
+              <p class="gallery-subtitle">
+                Historical crevasse-bridging snapshots &amp; live Imagen archival plate synthesis
+              </p>
+            </div>
+
+            <div class="gallery-header-actions">
+              <button
+                id="gallery-toggle-gen-btn"
+                type="button"
+                class="gallery-gen-toggle-btn"
+              >
+                Generate via Imagen
+              </button>
+              <button
+                id="gallery-back-btn"
+                type="button"
+                class="gallery-back-btn"
+              >
+                Back to Title
+              </button>
+            </div>
+          </header>
+
+          <div id="imagen-generator-panel" class="imagen-panel hidden">
+            <form id="imagen-form" class="imagen-form">
+              <div class="imagen-form-row">
+                <label class="imagen-field">
+                  <span class="imagen-field-label">Gemini / Imagen API Key</span>
+                  <input
+                    id="imagen-api-key"
+                    type="password"
+                    autocomplete="off"
+                    placeholder="AIza..."
+                    class="imagen-input"
+                  />
+                </label>
+                <label class="imagen-field imagen-field-aspect">
+                  <span class="imagen-field-label">Aspect</span>
+                  <select id="imagen-aspect" class="imagen-select">
+                    <option value="16:9">16:9</option>
+                    <option value="4:3">4:3</option>
+                    <option value="1:1">1:1</option>
+                  </select>
+                </label>
+              </div>
+              <label class="imagen-field">
+                <span class="imagen-field-label">Historical Expedition Prompt</span>
+                <input
+                  id="imagen-prompt"
+                  type="text"
+                  value="Vintage 1962 archival mountain expedition photograph of mountaineers calibrating brass wind spools across a frozen crevasse at dawn, film grain"
+                  class="imagen-input"
+                />
+              </label>
+              <div class="imagen-form-footer">
+                <span id="imagen-status" class="imagen-status">
+                  Calls Imagen 3 (`imagen-3.0-generate-002:predict`) directly from browser.
+                </span>
+                <button
+                  id="imagen-submit-btn"
+                  type="submit"
+                  class="primary-start-btn"
+                >
+                  Generate Snapshot
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="gallery-toolbar">
+            <div id="gallery-filters" class="gallery-filters"></div>
+            <span id="gallery-count" class="font-mono-tabular gallery-count"></span>
+          </div>
+
+          <div id="gallery-grid" class="gallery-grid"></div>
+        </div>
+
+        <!-- Lightbox Plate Inspector -->
+        <div id="gallery-lightbox" class="gallery-lightbox hidden" role="dialog" aria-modal="true">
+          <div class="lightbox-card">
+            <div class="lightbox-top-bar">
+              <div class="lightbox-badges">
+                <span id="lightbox-year" class="font-mono-tabular gallery-year-badge"></span>
+                <span id="lightbox-sector" class="lightbox-sector"></span>
+              </div>
+              <div class="lightbox-nav">
+                <button id="lightbox-prev-btn" type="button" class="lightbox-nav-btn" aria-label="Previous snapshot">
+                  ← Prev
+                </button>
+                <button id="lightbox-next-btn" type="button" class="lightbox-nav-btn" aria-label="Next snapshot">
+                  Next →
+                </button>
+                <button id="lightbox-close-btn" type="button" class="lightbox-close-btn" aria-label="Close lightbox">
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <div class="lightbox-frame">
+              <img id="lightbox-img" src="" alt="" class="lightbox-img" />
+            </div>
+
+            <div class="lightbox-details">
+              <div class="lightbox-title-row">
+                <h3 id="lightbox-title" class="font-display lightbox-title"></h3>
+                <span id="lightbox-wind" class="font-mono-tabular gallery-card-wind"></span>
+              </div>
+              <p id="lightbox-note" class="lightbox-note"></p>
+              <div class="lightbox-prompt-box">
+                <span class="lightbox-prompt-label">Imagen Prompt:</span>
+                <span id="lightbox-prompt" class="lightbox-prompt-text"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <script defer src="js/levels.js"></script>
@@ -311,6 +444,7 @@
     <script defer src="js/windChart.js"></script>
     <script defer src="js/audio.js"></script>
     <script defer src="js/renderer.js"></script>
+    <script defer src="js/gallery.js"></script>
     <script defer src="js/ui.js"></script>
     <script defer src="js/app.js"></script>
   </body>

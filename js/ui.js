@@ -3,6 +3,7 @@
 
   function createUiController(handlers) {
     const titleOverlay = document.getElementById('title-overlay');
+    const openGalleryBtn = document.getElementById('open-gallery-btn');
     const startBtn = document.getElementById('start-btn');
     const levelGrid = document.getElementById('level-grid');
     const dailyCard = document.getElementById('daily-card');
@@ -54,6 +55,7 @@
     let lastSpoolPct = 100;
 
     // Static listeners
+    openGalleryBtn.addEventListener('click', () => handlers.onOpenGallery());
     startBtn.addEventListener('click', () => handlers.onStart());
 
     dailyCard.addEventListener('click', () =>
@@ -421,6 +423,9 @@
         titleOverlay.classList.remove('hidden');
         gameHud.classList.add('hidden');
         renderTitle(state);
+      } else if (phase === 'gallery') {
+        titleOverlay.classList.add('hidden');
+        gameHud.classList.add('hidden');
       } else {
         titleOverlay.classList.add('hidden');
         gameHud.classList.remove('hidden');
