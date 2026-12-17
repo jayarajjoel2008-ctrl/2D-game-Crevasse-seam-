@@ -11,7 +11,16 @@ import {
 } from './types';
 
 export interface SimEvent {
-  type: 'cast' | 'hook' | 'lock' | 'repel' | 'shear' | 'victory' | 'defeat';
+  type:
+    | 'cast'
+    | 'hook'
+    | 'lock'
+    | 'repel'
+    | 'shear'
+    | 'corniceWarning'
+    | 'corniceShear'
+    | 'victory'
+    | 'defeat';
   x: number;
   y: number;
   laneIndex?: number;
@@ -510,7 +519,26 @@ export function stepSimulation(
 
   // Step Shearing Snow Cornices & Check Thread Shear Collisions
   for (const cornice of state.cornices) {
+    const prevPhase = cornice.phase;
     stepCornice(cornice, dt);
+
+    if (prevPhase !== cornice.phase) {
+      if (cornice.phase === 'telegraph') {
+        events.push({
+          type: 'corniceWarning',
+          x: cornice.x + cornice.width * 0.5,
+          y: cornice.yStart,
+          laneIndex: cornice.laneIndex,
+        });
+      } else if (cornice.phase === 'shearing') {
+        events.push({
+          type: 'corniceShear',
+          x: cornice.x + cornice.width * 0.5,
+          y: cornice.yStart,
+          laneIndex: cornice.laneIndex,
+        });
+      }
+    }
 
     if (cornice.phase === 'shearing') {
       const shearY = cornice.yStart + (cornice.yEnd - cornice.yStart) * cornice.shearProgress;

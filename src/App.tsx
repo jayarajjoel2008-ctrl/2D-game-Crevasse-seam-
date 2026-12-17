@@ -371,6 +371,12 @@ export default function App() {
           } else if (ev.type === 'repel') {
             soundEngine.playRepel();
             particles.burst(ev.x, ev.y, 14, 175, '#F87171', 'spark');
+          } else if (ev.type === 'corniceWarning') {
+            soundEngine.playAvalancheWarning();
+            particles.burst(ev.x, ev.y + 8, 6, 65, '#E2F1FA', 'snow');
+          } else if (ev.type === 'corniceShear') {
+            soundEngine.playCorniceShear();
+            particles.burst(ev.x, ev.y + 18, 12, 135, '#F8FAFC', 'snow');
           } else if (ev.type === 'shear') {
             soundEngine.playShear();
             particles.burst(ev.x, ev.y, 16, 200, '#E0F2FE', 'thread');
