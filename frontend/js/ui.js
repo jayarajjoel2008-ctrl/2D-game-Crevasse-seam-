@@ -73,6 +73,11 @@
     let lastSpoolPct = 100;
     let lastRenderedScore = -1;
     let scoreBumpTimer = 0;
+    let lastRenderedMuted = null;
+    let lastLaneLabelsKey = '';
+    let lastChartSampleTime = -1;
+    let lastChartLevelId = -1;
+    let lastRadarTime = -1;
 
     // Static listeners
     openGalleryBtn.addEventListener('click', () => handlers.onOpenGallery());
@@ -216,6 +221,8 @@
     }
 
     function renderMuteIcon(muted) {
+      if (lastRenderedMuted === muted) return;
+      lastRenderedMuted = muted;
       muteBtn.setAttribute(
         'aria-label',
         muted ? 'Unmute audio (M)' : 'Mute audio (M)'
@@ -399,27 +406,55 @@
 
       if (hud.laneCount > 1) {
         laneSwitcher.classList.remove('hidden');
-        laneSwitcher.innerHTML = '';
-        hud.laneLabels.forEach((label, idx) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.tabIndex = -1;
-          btn.className = `lane-btn ${
-            hud.activeLane === idx ? 'is-active' : ''
-          }`;
-          btn.textContent = `[${idx + 1}] ${label}`;
-          btn.addEventListener('click', (e) => {
-            e.currentTarget.blur();
-            handlers.onSelectLane(idx);
+        const labelsKey = hud.laneLabels.join('|');
+        if (labelsKey !== lastLaneLabelsKey) {
+          lastLaneLabelsKey = labelsKey;
+          laneSwitcher.innerHTML = '';
+          hud.laneLabels.forEach((label, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.tabIndex = -1;
+            btn.className = 'lane-btn';
+            btn.textContent = `[${idx + 1}] ${label}`;
+            btn.addEventListener('click', (e) => {
+              e.currentTarget.blur();
+              handlers.onSelectLane(idx);
+            });
+            laneSwitcher.appendChild(btn);
           });
-          laneSwitcher.appendChild(btn);
-        });
+        }
+        const laneBtns = laneSwitcher.children;
+        for (let i = 0; i < laneBtns.length; i++) {
+          laneBtns[i].classList.toggle('is-active', hud.activeLane === i);
+        }
       } else {
+        lastLaneLabelsKey = '';
         laneSwitcher.classList.add('hidden');
       }
 
-      windChart.update(hud);
-      if (weatherRadar) weatherRadar.update(hud);
+      const latestSampleTime =
+        hud.windHistory && hud.windHistory.length > 0
+          ? hud.windHistory[hud.windHistory.length - 1].time
+          : -1;
+      if (
+        latestSampleTime !== lastChartSampleTime ||
+        hud.levelId !== lastChartLevelId ||
+        hud.corniceWarning
+      ) {
+        lastChartSampleTime = latestSampleTime;
+        lastChartLevelId = hud.levelId;
+        windChart.update(hud);
+      }
+
+      if (
+        weatherRadar &&
+        (lastRadarTime < 0 ||
+          hud.elapsed - lastRadarTime >= 0.24 ||
+          hud.elapsed < lastRadarTime)
+      ) {
+        lastRadarTime = hud.elapsed;
+        weatherRadar.update(hud);
+      }
       renderMuteIcon(muted);
 
       const singleLane = hud.laneCount <= 1;

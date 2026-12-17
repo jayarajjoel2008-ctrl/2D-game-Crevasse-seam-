@@ -284,6 +284,59 @@
   let cachedBgCanvas = null;
   let cachedBgW = 0;
   let cachedBgH = 0;
+  let cachedVignetteCanvas = null;
+  let cachedVignetteW = 0;
+  let cachedVignetteH = 0;
+  let cachedMistSprite = null;
+  let cachedChasmCanvas = null;
+  let cachedChasmKey = '';
+
+  function getMistSprite() {
+    if (cachedMistSprite) return cachedMistSprite;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 80;
+    const mctx = c.getContext('2d');
+    if (mctx) {
+      const g = mctx.createRadialGradient(128, 40, 8, 128, 40, 120);
+      g.addColorStop(0, 'rgba(186, 230, 253, 0.085)');
+      g.addColorStop(1, 'rgba(186, 230, 253, 0)');
+      mctx.fillStyle = g;
+      mctx.fillRect(0, 0, 256, 80);
+    }
+    cachedMistSprite = c;
+    return c;
+  }
+
+  function drawVignette(ctx, canvasW, canvasH) {
+    if (
+      !cachedVignetteCanvas ||
+      cachedVignetteW !== canvasW ||
+      cachedVignetteH !== canvasH
+    ) {
+      cachedVignetteCanvas = document.createElement('canvas');
+      cachedVignetteCanvas.width = Math.max(1, Math.round(canvasW));
+      cachedVignetteCanvas.height = Math.max(1, Math.round(canvasH));
+      cachedVignetteW = canvasW;
+      cachedVignetteH = canvasH;
+      const vctx = cachedVignetteCanvas.getContext('2d');
+      if (vctx) {
+        const vig = vctx.createRadialGradient(
+          canvasW * 0.5,
+          canvasH * 0.5,
+          Math.min(canvasW, canvasH) * 0.34,
+          canvasW * 0.5,
+          canvasH * 0.5,
+          Math.max(canvasW, canvasH) * 0.72
+        );
+        vig.addColorStop(0, 'rgba(4, 10, 18, 0)');
+        vig.addColorStop(1, 'rgba(4, 10, 18, 0.34)');
+        vctx.fillStyle = vig;
+        vctx.fillRect(0, 0, canvasW, canvasH);
+      }
+    }
+    ctx.drawImage(cachedVignetteCanvas, 0, 0, canvasW, canvasH);
+  }
 
   function drawMountainRange(
     ctx,
@@ -381,28 +434,27 @@
 
     const camX = (camera && camera.x) || 0;
 
-    // Subtle twinkling high-altitude stars
+    // Subtle twinkling high-altitude stars (single fillStyle, zero string allocs)
     ctx.save();
+    ctx.fillStyle = '#E0F2FE';
     for (let s = 0; s < 22; s++) {
       const sx = (((s * 173 + 37) % 100) / 100) * canvasW;
       const sy = (((s * 89 + 19) % 34) / 100) * canvasH;
-      const twinkle = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 1.6 + s * 2.1));
-      ctx.fillStyle = `rgba(224, 242, 254, ${twinkle.toFixed(2)})`;
-      ctx.fillRect(sx, sy, s % 3 === 0 ? 2 : 1.3, s % 3 === 0 ? 2 : 1.3);
+      ctx.globalAlpha =
+        0.25 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 1.6 + s * 2.1));
+      const sz = s % 3 === 0 ? 2 : 1.3;
+      ctx.fillRect(sx, sy, sz, sz);
     }
+    ctx.globalAlpha = 1;
 
-    // Dynamic swaying aurora / atmospheric light curtains
+    // Dynamic swaying aurora / atmospheric light curtains (flat translucent fills)
     for (let a = 0; a < 3; a++) {
       const sway = Math.sin(elapsed * 0.35 + a * 1.7) * (canvasW * 0.04);
       const ax = canvasW * (0.2 + a * 0.3) + sway + camX * 0.15;
-      const beam = ctx.createLinearGradient(ax - 70, 0, ax + 110, canvasH * 0.55);
-      beam.addColorStop(0, 'rgba(56, 189, 248, 0)');
-      beam.addColorStop(
-        0.45,
-        a === 1 ? 'rgba(110, 231, 183, 0.045)' : 'rgba(56, 189, 248, 0.055)'
-      );
-      beam.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = beam;
+      ctx.fillStyle =
+        a === 1
+          ? 'rgba(110, 231, 183, 0.032)'
+          : 'rgba(56, 189, 248, 0.038)';
       ctx.beginPath();
       ctx.moveTo(ax - 60, 0);
       ctx.lineTo(ax + 65, 0);
@@ -453,10 +505,11 @@
       'rgba(5, 13, 22, 0.42)'
     );
 
-    // Drifting alpine valley mist bands
+    // Drifting alpine valley mist bands (using cached mist sprite)
     const windDir = windForce >= 0 ? 1 : -1;
     const windSpeed = 40 + Math.abs(windForce) * 3.8;
     const mistSpeed = 12 + Math.abs(windForce) * 1.1;
+    const mistSprite = getMistSprite();
     for (let m = 0; m < 4; m++) {
       const my = canvasH * (0.36 + m * 0.12);
       const mx =
@@ -464,11 +517,7 @@
           (canvasW + 460)) %
           (canvasW + 460) -
         230;
-      const mistGrad = ctx.createRadialGradient(mx, my, 12, mx, my, 210);
-      mistGrad.addColorStop(0, 'rgba(186, 230, 253, 0.08)');
-      mistGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
-      ctx.fillStyle = mistGrad;
-      ctx.fillRect(mx - 220, my - 55, 440, 110);
+      ctx.drawImage(mistSprite, mx - 220, my - 55, 440, 110);
     }
 
     // Dynamic wind ribbons in background space
@@ -497,7 +546,7 @@
     ctx.restore();
   }
 
-  function drawLaneChasm(ctx, state, laneIndex) {
+  function drawStaticLaneChasm(ctx, state, laneIndex) {
     const lane = state.lanes[laneIndex];
     const isActive = laneIndex === state.activeLane;
     const topY = lane.crevasseTopY;
@@ -556,48 +605,12 @@
       ctx.stroke();
     }
 
-    // Volumetric swaying glacial light shafts inside the crevasse
-    for (let b = 0; b < 3; b++) {
-      const bx = x0 + w * (0.22 + b * 0.28) + Math.sin(state.elapsed * 0.6 + b) * 18;
-      const shaftGrad = ctx.createLinearGradient(bx - 30, topY, bx + 50, botY);
-      shaftGrad.addColorStop(0, 'rgba(125, 211, 252, 0.09)');
-      shaftGrad.addColorStop(0.6, 'rgba(56, 189, 248, 0.03)');
-      shaftGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = shaftGrad;
-      ctx.beginPath();
-      ctx.moveTo(bx - 34, topY);
-      ctx.lineTo(bx + 26, topY);
-      ctx.lineTo(bx + 84, botY);
-      ctx.lineTo(bx + 6, botY);
-      ctx.closePath();
-      ctx.fill();
-    }
-
     // Overhang cast shadow under the upper ice lip
     const topShadow = ctx.createLinearGradient(0, topY, 0, topY + 38);
     topShadow.addColorStop(0, 'rgba(2, 7, 14, 0.72)');
     topShadow.addColorStop(1, 'rgba(2, 7, 14, 0)');
     ctx.fillStyle = topShadow;
     ctx.fillRect(x0, topY, w, 38);
-
-    // Flowing wind stream arrows inside the lane chasm
-    const wf = state.wind.currentForce;
-    const dir = wf >= 0 ? 1 : -1;
-    const flowSpeed = 32 + Math.abs(wf) * 3.1;
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.16)';
-    ctx.lineWidth = 1.5;
-    for (let row = 0; row < 3; row++) {
-      const sy = topY + ((botY - topY) * (row + 1)) / 4;
-      for (let k = 0; k < 5; k++) {
-        const rx =
-          (((k * 230 + state.elapsed * flowSpeed * dir) % w) + w) % w + x0;
-        ctx.beginPath();
-        ctx.moveTo(rx - 22 * dir, sy);
-        ctx.lineTo(rx + 22 * dir, sy);
-        ctx.lineTo(rx + 14 * dir, sy - 4);
-        ctx.stroke();
-      }
-    }
     ctx.restore();
 
     // 3D Beveled Top Ice Shelf
@@ -611,7 +624,9 @@
     ctx.fill();
 
     // Specular sunlit top rim
-    ctx.strokeStyle = isActive ? 'rgba(255, 255, 255, 0.65)' : 'rgba(224, 242, 254, 0.35)';
+    ctx.strokeStyle = isActive
+      ? 'rgba(255, 255, 255, 0.65)'
+      : 'rgba(224, 242, 254, 0.35)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(x0, shelfY + 1);
@@ -658,12 +673,77 @@
       ctx.textBaseline = 'middle';
       ctx.fillStyle = isActive ? '#FBBF24' : '#94A3B8';
       ctx.fillText(
-        isActive ? `ACTIVE · ${lane.label.toUpperCase()}` : lane.label.toUpperCase(),
+        isActive
+          ? `ACTIVE · ${lane.label.toUpperCase()}`
+          : lane.label.toUpperCase(),
         x0 + 6,
         lane.railY - 26
       );
       ctx.restore();
     }
+  }
+
+  function drawCachedStaticChasms(ctx, state) {
+    const key = `${state.levelId}:${state.activeLane}:${state.lanes.length}`;
+    if (!cachedChasmCanvas || cachedChasmKey !== key) {
+      cachedChasmCanvas = document.createElement('canvas');
+      cachedChasmCanvas.width = CS.WORLD_W;
+      cachedChasmCanvas.height = CS.WORLD_H;
+      cachedChasmKey = key;
+      const cctx = cachedChasmCanvas.getContext('2d');
+      if (cctx) {
+        for (let i = 0; i < state.lanes.length; i++) {
+          drawStaticLaneChasm(cctx, state, i);
+        }
+      }
+    }
+    ctx.drawImage(cachedChasmCanvas, 0, 0);
+  }
+
+  function drawLaneChasmEffects(ctx, state, laneIndex) {
+    const lane = state.lanes[laneIndex];
+    const topY = lane.crevasseTopY;
+    const botY = lane.crevasseBottomY;
+    const x0 = 90;
+    const w = CS.WORLD_W - 180;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x0, topY, w, botY - topY, 16);
+    ctx.clip();
+
+    // Volumetric swaying glacial light shafts inside the crevasse
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.045)';
+    for (let b = 0; b < 3; b++) {
+      const bx = x0 + w * (0.22 + b * 0.28) + Math.sin(state.elapsed * 0.6 + b) * 18;
+      ctx.beginPath();
+      ctx.moveTo(bx - 34, topY);
+      ctx.lineTo(bx + 26, topY);
+      ctx.lineTo(bx + 84, botY);
+      ctx.lineTo(bx + 6, botY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Flowing wind stream arrows inside the lane chasm
+    const wf = state.wind.currentForce;
+    const dir = wf >= 0 ? 1 : -1;
+    const flowSpeed = 32 + Math.abs(wf) * 3.1;
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.16)';
+    ctx.lineWidth = 1.5;
+    for (let row = 0; row < 3; row++) {
+      const sy = topY + ((botY - topY) * (row + 1)) / 4;
+      for (let k = 0; k < 5; k++) {
+        const rx =
+          (((k * 230 + state.elapsed * flowSpeed * dir) % w) + w) % w + x0;
+        ctx.beginPath();
+        ctx.moveTo(rx - 22 * dir, sy);
+        ctx.lineTo(rx + 22 * dir, sy);
+        ctx.lineTo(rx + 14 * dir, sy - 4);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   function drawSeamSlot(ctx, slot, elapsed, bobbinX) {
@@ -1285,8 +1365,9 @@
       ctx.translate(ox, oy);
     }
 
+    drawCachedStaticChasms(ctx, state);
     for (let i = 0; i < state.lanes.length; i++) {
-      drawLaneChasm(ctx, state, i);
+      drawLaneChasmEffects(ctx, state, i);
     }
 
     for (const slot of state.slots) {
@@ -1350,19 +1431,7 @@
 
     ctx.restore();
 
-    // Subtle atmospheric edge vignette framing the 3D scene
-    const vig = ctx.createRadialGradient(
-      canvasWidth * 0.5,
-      canvasHeight * 0.5,
-      Math.min(canvasWidth, canvasHeight) * 0.34,
-      canvasWidth * 0.5,
-      canvasHeight * 0.5,
-      Math.max(canvasWidth, canvasHeight) * 0.72
-    );
-    vig.addColorStop(0, 'rgba(4, 10, 18, 0)');
-    vig.addColorStop(1, 'rgba(4, 10, 18, 0.34)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    drawVignette(ctx, canvasWidth, canvasHeight);
   }
 
   CS.computeSnowFlurryParams = computeSnowFlurryParams;

@@ -327,7 +327,18 @@
       keysHeld.delete(e.code);
     });
     window.addEventListener('blur', clearInputs);
-    document.addEventListener('visibilitychange', clearInputs);
+    document.addEventListener('visibilitychange', () => {
+      clearInputs();
+      if (document.hidden) {
+        window.clearTimeout(timeoutId);
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        kickLoop();
+      }
+    });
 
     // Canvas pointer controls
     canvas.addEventListener('pointermove', (e) => {
@@ -380,7 +391,8 @@
     function applyResize() {
       width = container.clientWidth || window.innerWidth;
       height = container.clientHeight || window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const maxDpr = width < 768 ? 1.5 : 2;
+      dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       canvas.style.width = `${width}px`;
@@ -431,6 +443,19 @@
       );
     }
 
+    // Reusable per-frame buffers to prevent GC pressure at 60 FPS
+    const frameEvents = [];
+    const reusableIntent = {
+      moveX: 0,
+      targetBobbinX: null,
+      aimWorld: null,
+      winding: false,
+      castJustPressed: false,
+      releaseJustPressed: false,
+      switchLaneDelta: 0,
+      selectLaneIndex: null,
+    };
+
     function frame(now) {
       const elapsedSec = Math.max(0.001, (now - lastTime) / 1000);
       const totalDt = navigator.webdriver
@@ -461,16 +486,15 @@
           keysHeld.has('KeyD') || keysHeld.has('ArrowRight') || touchMoveRight;
         const moveX = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
 
-        const intent = {
-          moveX,
-          targetBobbinX: moveX !== 0 ? null : targetBobbinX,
-          aimWorld: pointerWorld,
-          winding: keysHeld.has('Space') || mouseDown || touchWinding,
-          castJustPressed,
-          releaseJustPressed,
-          switchLaneDelta,
-          selectLaneIndex,
-        };
+        reusableIntent.moveX = moveX;
+        reusableIntent.targetBobbinX = moveX !== 0 ? null : targetBobbinX;
+        reusableIntent.aimWorld = pointerWorld;
+        reusableIntent.winding =
+          keysHeld.has('Space') || mouseDown || touchWinding;
+        reusableIntent.castJustPressed = castJustPressed;
+        reusableIntent.releaseJustPressed = releaseJustPressed;
+        reusableIntent.switchLaneDelta = switchLaneDelta;
+        reusableIntent.selectLaneIndex = selectLaneIndex;
 
         castJustPressed = false;
         releaseJustPressed = false;
@@ -479,26 +503,27 @@
 
         const subSteps = Math.max(1, Math.ceil(totalDt / 0.045));
         const subDt = totalDt / subSteps;
-        const events = [];
+        frameEvents.length = 0;
         for (let s = 0; s < subSteps; s++) {
-          const stepIntent =
-            s === 0
-              ? intent
-              : {
-                  ...intent,
-                  castJustPressed: false,
-                  releaseJustPressed: false,
-                  switchLaneDelta: 0,
-                  selectLaneIndex: null,
-                };
-          events.push(...CS.stepSimulation(sim, stepIntent, subDt));
-          for (const b of sim.bobbins) {
-            if (b.hookState === 'casting') {
-              particles.emitCastingTrail(subDt, b);
+          if (s > 0) {
+            reusableIntent.castJustPressed = false;
+            reusableIntent.releaseJustPressed = false;
+            reusableIntent.switchLaneDelta = 0;
+            reusableIntent.selectLaneIndex = null;
+          }
+          const stepEvs = CS.stepSimulation(sim, reusableIntent, subDt);
+          for (let k = 0; k < stepEvs.length; k++) {
+            frameEvents.push(stepEvs[k]);
+          }
+          for (let bi = 0; bi < sim.bobbins.length; bi++) {
+            if (sim.bobbins[bi].hookState === 'casting') {
+              particles.emitCastingTrail(subDt, sim.bobbins[bi]);
             }
           }
           particles.update(subDt, sim.wind.currentForce);
         }
+
+        const events = frameEvents;
 
         for (const ev of events) {
           if (ev.type === 'cast') {
@@ -603,8 +628,11 @@
         ctx.restore();
       }
 
-      const elapsedMs = performance.now() - now;
-      if (appState.phase === 'paused' || appState.phase === 'gameover') {
+      if (
+        document.hidden ||
+        appState.phase === 'paused' ||
+        appState.phase === 'gameover'
+      ) {
         rafId = 0;
         return;
       }
@@ -612,10 +640,6 @@
         timeoutId = window.setTimeout(() => {
           rafId = requestAnimationFrame(frame);
         }, 90);
-      } else if (elapsedMs > 12) {
-        timeoutId = window.setTimeout(() => {
-          rafId = requestAnimationFrame(frame);
-        }, 4);
       } else {
         rafId = requestAnimationFrame(frame);
       }
