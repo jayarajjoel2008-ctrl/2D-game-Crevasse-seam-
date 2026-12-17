@@ -4,6 +4,94 @@
   const POOL_SIZE = 420;
   const SNOW_COLOR = 'rgba(226, 242, 254, 0.85)';
   const CRYSTAL_COLORS = ['#7DD3FC', '#BAE6FD', '#E0F2FE', '#FDE68A'];
+  const FROST_COLORS = ['#F0F9FF', '#E0F2FE', '#BAE6FD', '#7DD3FC', '#A5F3FC'];
+  const FROST_WARN_COLORS = ['#F0F9FF', '#BAE6FD', '#FDE68A', '#FDA4AF'];
+
+  function computeFrostSparkleParams(bobbin, state) {
+    const absVx = Math.abs((bobbin && bobbin.vx) || 0);
+    if (!bobbin || absVx < 18) {
+      return {
+        active: false,
+        intensity: 0,
+        interval: 1,
+        overLimit: false,
+        nearOpenSeam: false,
+      };
+    }
+
+    const threadTension = bobbin.threadTension || 0;
+    const windForce = (state && state.wind && state.wind.currentForce) || 0;
+    const absWind = Math.abs(windForce);
+    const laneIndex = bobbin.laneIndex;
+
+    let nearOpenSeam = false;
+    if (state && Array.isArray(state.slots)) {
+      for (let i = 0; i < state.slots.length; i++) {
+        const slot = state.slots[i];
+        if (
+          !slot.locked &&
+          slot.laneIndex === laneIndex &&
+          Math.abs(bobbin.x - slot.x) <= 110
+        ) {
+          nearOpenSeam = true;
+          break;
+        }
+      }
+    }
+
+    let laneShearActive = false;
+    if (state && Array.isArray(state.cornices)) {
+      for (let i = 0; i < state.cornices.length; i++) {
+        const c = state.cornices[i];
+        if (
+          c.laneIndex === laneIndex &&
+          (c.phase === 'telegraph' || c.phase === 'shearing')
+        ) {
+          laneShearActive = true;
+          break;
+        }
+      }
+    }
+
+    const highTensionThread = threadTension >= 0.52;
+    const highTensionSeam =
+      nearOpenSeam &&
+      (threadTension >= 0.35 || absWind >= 22 || laneShearActive);
+
+    if (!highTensionThread && !highTensionSeam) {
+      return {
+        active: false,
+        intensity: 0,
+        interval: 1,
+        overLimit: false,
+        nearOpenSeam,
+      };
+    }
+
+    const tensionComponent = Math.max(0, (threadTension - 0.32) / 0.58);
+    const seamBoost = nearOpenSeam
+      ? laneShearActive
+        ? 0.55
+        : absWind >= 22
+        ? Math.min(0.55, absWind / 48)
+        : 0
+      : 0;
+    const speedBoost = Math.min(0.25, absVx / 1800);
+    const intensity = Math.min(
+      1.25,
+      Math.max(0.28, tensionComponent + seamBoost + speedBoost)
+    );
+    const interval = 0.036 / (0.65 + intensity * 1.15);
+    const overLimit = threadTension > (CS.SAFE_TENSION_LIMIT || 0.85);
+
+    return {
+      active: true,
+      intensity,
+      interval,
+      overLimit,
+      nearOpenSeam,
+    };
+  }
 
   function computeSnowFlurryParams(windForce) {
     const absWind = Math.abs(windForce);
@@ -24,6 +112,7 @@
       this.cursor = 0;
       this.snowAccum = 0;
       this.castTrailAccum = 0;
+      this.frostTrailAccum = 0;
       this.items = Array.from({ length: POOL_SIZE }, () => ({
         active: false,
         x: 0,
@@ -170,6 +259,69 @@
       return spawned;
     }
 
+    /**
+     * Emits frost crystal sparkle trails behind an active bobbin while
+     * traversing high-tension glacier seams.
+     */
+    emitFrostSparkleTrail(dt, bobbin, state) {
+      if (!bobbin || dt <= 0) return 0;
+      const params = computeFrostSparkleParams(bobbin, state);
+      if (!params.active) {
+        this.frostTrailAccum = 0;
+        return 0;
+      }
+
+      this.frostTrailAccum = Math.min(this.frostTrailAccum + dt, 0.08);
+      const dirX = bobbin.vx >= 0 ? 1 : -1;
+      const absVx = Math.abs(bobbin.vx || 0);
+      const palette = params.overLimit ? FROST_WARN_COLORS : FROST_COLORS;
+
+      let spawned = 0;
+      while (this.frostTrailAccum >= params.interval) {
+        this.frostTrailAccum -= params.interval;
+        const color = palette[Math.floor(Math.random() * palette.length)];
+        const spawnX = bobbin.x - dirX * (15 + Math.random() * 11);
+        const spawnY = bobbin.y + 4 + Math.random() * 15;
+        const trailVx =
+          -dirX * (32 + absVx * 0.14 + Math.random() * 48) +
+          (Math.random() - 0.5) * 20;
+        const trailVy = -14 + (Math.random() - 0.5) * 38;
+        const life = 0.34 + Math.random() * 0.26;
+        const size = 2.2 + params.intensity * 1.15 + Math.random() * 1.3;
+
+        this.spawn(
+          spawnX,
+          spawnY,
+          trailVx,
+          trailVy,
+          life,
+          size,
+          color,
+          'frost',
+          Math.random() * Math.PI * 2,
+          (Math.random() - 0.5) * 7.5
+        );
+        spawned++;
+
+        if (params.intensity > 0.72 && Math.random() < 0.5) {
+          this.spawn(
+            bobbin.x - dirX * (20 + Math.random() * 12),
+            bobbin.y + 12 + Math.random() * 8,
+            -dirX * (22 + Math.random() * 34),
+            -6 + (Math.random() - 0.5) * 26,
+            0.24 + Math.random() * 0.18,
+            1.6 + Math.random() * 1.2,
+            '#FFFFFF',
+            'frost',
+            Math.random() * Math.PI * 2,
+            (Math.random() - 0.5) * 9
+          );
+          spawned++;
+        }
+      }
+      return spawned;
+    }
+
     burst(x, y, count, speed, color, kind) {
       for (let i = 0; i < count; i++) {
         const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
@@ -231,6 +383,17 @@
           p.vx += windForce * 0.25 * dt;
           p.vx *= Math.pow(0.15, dt);
           p.vy *= Math.pow(0.15, dt);
+          p.depth += p.phase * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          continue;
+        }
+
+        if (p.kind === 'frost') {
+          p.vx += windForce * 0.35 * dt;
+          p.vx *= Math.pow(0.18, dt);
+          p.vy *= Math.pow(0.18, dt);
+          p.vy -= 18 * dt;
           p.depth += p.phase * dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
@@ -1275,6 +1438,47 @@
         continue;
       }
 
+      if (p.kind === 'frost') {
+        const twinkle = 0.62 + 0.38 * Math.sin(p.life * 32 + p.phase);
+        const r = p.size * (0.45 + 0.6 * lifeRatio);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.depth);
+
+        // Soft icy halo (cheaper than per-particle shadowBlur at 60 FPS)
+        ctx.globalAlpha = lifeRatio * twinkle * 0.28;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 4-point frost crystal star
+        ctx.globalAlpha = lifeRatio * twinkle * 0.95;
+        ctx.fillStyle = p.color;
+        const tip = r * 1.45;
+        const waist = r * 0.34;
+        ctx.beginPath();
+        ctx.moveTo(0, -tip);
+        ctx.lineTo(waist, -waist);
+        ctx.lineTo(tip, 0);
+        ctx.lineTo(waist, waist);
+        ctx.lineTo(0, tip);
+        ctx.lineTo(-waist, waist);
+        ctx.lineTo(-tip, 0);
+        ctx.lineTo(-waist, -waist);
+        ctx.closePath();
+        ctx.fill();
+
+        // White specular crystal core
+        ctx.globalAlpha = lifeRatio * twinkle;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(0.7, r * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+
       if (p.kind === 'crystal') {
         const twinkle = 0.75 + 0.25 * Math.sin(p.life * 28 + p.phase);
         const r = p.size * (0.55 + 0.55 * lifeRatio);
@@ -1435,6 +1639,7 @@
   }
 
   CS.computeSnowFlurryParams = computeSnowFlurryParams;
+  CS.computeFrostSparkleParams = computeFrostSparkleParams;
   CS.ParticlePool = ParticlePool;
   CS.computeViewportTransform = computeViewportTransform;
   CS.renderSimulation = renderSimulation;

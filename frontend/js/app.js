@@ -523,10 +523,13 @@
             frameEvents.push(stepEvs[k]);
           }
           for (let bi = 0; bi < sim.bobbins.length; bi++) {
-            if (sim.bobbins[bi].hookState === 'casting') {
-              particles.emitCastingTrail(subDt, sim.bobbins[bi]);
+            const bobbin = sim.bobbins[bi];
+            if (bobbin.hookState === 'casting') {
+              particles.emitCastingTrail(subDt, bobbin);
             }
           }
+          const activeBobbin = sim.bobbins[sim.activeLane] || sim.bobbins[0];
+          particles.emitFrostSparkleTrail(subDt, activeBobbin, sim);
           particles.update(subDt, sim.wind.currentForce);
         }
 
