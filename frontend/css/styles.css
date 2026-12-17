@@ -1773,4 +1773,130 @@ body.has-touch .hud-guidance {
   background: #fbbf24;
 }
 
+/* 30-Second Predictive Wind Gust Weather Radar Widget */
+.weather-radar-widget {
+  display: none;
+  pointer-events: auto;
+  align-items: center;
+  gap: 0.625rem;
+  width: 16.5rem;
+  padding: 0.4375rem 0.6875rem;
+  border-radius: 0.75rem;
+  background: rgba(11, 23, 34, 0.9);
+  border: 1px solid rgba(186, 230, 253, 0.16);
+  box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.45);
+}
+
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .weather-radar-widget {
+    position: fixed;
+    left: 1rem;
+    bottom: 0.75rem;
+    display: flex;
+  }
+}
+
+body.has-touch .weather-radar-widget {
+  display: none;
+}
+
+.radar-scope-wrap {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(14, 116, 144, 0.22) 0%, rgba(7, 16, 25, 0.95) 75%);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.radar-scope-svg {
+  width: 2.625rem;
+  height: 2.625rem;
+  display: block;
+}
+
+.radar-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.radar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+  margin-bottom: 0.2rem;
+}
+
+.radar-label {
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(125, 211, 252, 0.85);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.radar-status-pill {
+  font-size: 0.5625rem;
+  font-weight: 700;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.25rem;
+  border: 1px solid rgba(51, 65, 85, 0.75);
+  background: rgba(15, 23, 42, 0.85);
+  color: #bae6fd;
+  white-space: nowrap;
+}
+
+.radar-status-pill.is-warn {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fcd34d;
+}
+
+.radar-status-pill.is-surge {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fda4af;
+}
+
+.radar-bars-wrap {
+  position: relative;
+  width: 100%;
+  height: 1.75rem;
+}
+
+.radar-bars-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.radar-tooltip {
+  position: absolute;
+  left: 0;
+  top: -1.65rem;
+  background: #091521;
+  border: 1px solid rgba(186, 230, 253, 0.25);
+  border-radius: 0.375rem;
+  padding: 0.1875rem 0.4375rem;
+  font-size: 0.625rem;
+  color: #f8fafc;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.radar-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.5625rem;
+  color: #94a3b8;
+  margin-top: 0.125rem;
+}
+
+
 

@@ -25,6 +25,7 @@
     const hudTime = document.getElementById('hud-time');
     const laneSwitcher = document.getElementById('lane-switcher');
     const windChartHost = document.getElementById('wind-gust-chart');
+    const weatherRadarHost = document.getElementById('weather-radar-widget');
     const muteBtn = document.getElementById('mute-btn');
     const muteIconSvg = document.getElementById('mute-icon-svg');
     const restartBtn = document.getElementById('restart-btn');
@@ -60,6 +61,9 @@
     const modalActions = document.getElementById('modal-actions');
 
     const windChart = CS.createWindGustChart(windChartHost);
+    const weatherRadar = weatherRadarHost
+      ? CS.createWeatherRadar(weatherRadarHost)
+      : null;
 
     let ghostWidth = 100;
     let ghostTimerId = 0;
@@ -329,6 +333,7 @@
       }
 
       windChart.update(hud);
+      if (weatherRadar) weatherRadar.update(hud);
       renderMuteIcon(muted);
 
       const singleLane = hud.laneCount <= 1;
