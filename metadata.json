@@ -1,0 +1,6 @@
+{
+  "name": "Crevasse Seam",
+  "description": "Wind-driven alpine physics puzzle where you align crevasse-bridge bobbins and pair opposite polarity blocks into stable bridges before spools empty.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
