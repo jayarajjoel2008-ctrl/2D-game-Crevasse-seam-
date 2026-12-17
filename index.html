@@ -261,6 +261,79 @@
           </div>
         </div>
 
+        <!-- On-Screen Touch D-Pad & Action Controls (mobile / touch devices) -->
+        <div
+          id="touch-controls"
+          class="touch-controls"
+          data-testid="touch-controls"
+          aria-label="Touch controls"
+        >
+          <div class="dpad-cluster" role="group" aria-label="Bobbin and lane D-pad">
+            <button
+              id="dpad-up"
+              type="button"
+              tabindex="-1"
+              aria-label="Switch to upper lane"
+              class="dpad-btn dpad-up"
+              data-dpad="up"
+            >
+              ▲
+            </button>
+            <button
+              id="dpad-left"
+              type="button"
+              tabindex="-1"
+              aria-label="Move bobbin left"
+              class="dpad-btn dpad-left"
+              data-dpad="left"
+            >
+              ◀
+            </button>
+            <div class="dpad-center" aria-hidden="true"></div>
+            <button
+              id="dpad-right"
+              type="button"
+              tabindex="-1"
+              aria-label="Move bobbin right"
+              class="dpad-btn dpad-right"
+              data-dpad="right"
+            >
+              ▶
+            </button>
+            <button
+              id="dpad-down"
+              type="button"
+              tabindex="-1"
+              aria-label="Switch to lower lane"
+              class="dpad-btn dpad-down"
+              data-dpad="down"
+            >
+              ▼
+            </button>
+          </div>
+
+          <div class="touch-actions" role="group" aria-label="Shuttle actions">
+            <button
+              id="touch-release-btn"
+              type="button"
+              tabindex="-1"
+              aria-label="Release hooked block"
+              class="touch-action-btn touch-release-btn"
+            >
+              Drop
+            </button>
+            <button
+              id="touch-cast-btn"
+              type="button"
+              tabindex="-1"
+              aria-label="Cast and wind thread"
+              class="touch-action-btn touch-cast-btn"
+            >
+              Cast / Wind
+            </button>
+          </div>
+        </div>
+
         <div id="hud-guidance" class="hud-guidance hud-text-stroke"></div>
       </section>
 

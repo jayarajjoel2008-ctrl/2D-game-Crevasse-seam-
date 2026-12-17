@@ -62,6 +62,9 @@
 
     const keysHeld = new Set();
     let mouseDown = false;
+    let touchMoveLeft = false;
+    let touchMoveRight = false;
+    let touchWinding = false;
     let pointerWorld = null;
     let targetBobbinX = null;
     let castJustPressed = false;
@@ -69,13 +72,19 @@
     let switchLaneDelta = 0;
     let selectLaneIndex = null;
 
+    let ui = null;
+
     function clearInputs() {
       keysHeld.clear();
       mouseDown = false;
+      touchMoveLeft = false;
+      touchMoveRight = false;
+      touchWinding = false;
       castJustPressed = false;
       releaseJustPressed = false;
       switchLaneDelta = 0;
       selectLaneIndex = null;
+      if (ui) ui.clearTouchVisuals();
     }
 
     function syncUi() {
@@ -138,7 +147,7 @@
       },
     });
 
-    const ui = CS.createUiController({
+    ui = CS.createUiController({
       onOpenGallery() {
         setPhase('gallery');
         gallery.open();
@@ -179,7 +188,37 @@
         appState.hud = CS.buildHudSnapshot(sim);
         syncUi();
       },
+      onTouchMove(dir, active) {
+        if (appState.phase !== 'playing') return;
+        if (dir === 'left') touchMoveLeft = active;
+        if (dir === 'right') touchMoveRight = active;
+        if (active) targetBobbinX = null;
+      },
+      onTouchSwitchLane(delta) {
+        if (appState.phase !== 'playing') return;
+        switchLaneDelta = delta;
+      },
+      onTouchCastStart() {
+        if (appState.phase !== 'playing') return;
+        castJustPressed = true;
+        touchWinding = true;
+      },
+      onTouchCastEnd() {
+        touchWinding = false;
+      },
+      onTouchRelease() {
+        if (appState.phase !== 'playing') return;
+        releaseJustPressed = true;
+      },
     });
+
+    window.addEventListener(
+      'touchstart',
+      () => {
+        document.body.classList.add('has-touch');
+      },
+      { passive: true, once: true }
+    );
 
     function screenToWorld(clientX, clientY) {
       const rect = canvas.getBoundingClientRect();
@@ -402,15 +441,17 @@
         }
         particles.update(totalDt, sim.wind.currentForce);
       } else if (curPhase === 'playing') {
-        const moveLeft = keysHeld.has('KeyA') || keysHeld.has('ArrowLeft');
-        const moveRight = keysHeld.has('KeyD') || keysHeld.has('ArrowRight');
+        const moveLeft =
+          keysHeld.has('KeyA') || keysHeld.has('ArrowLeft') || touchMoveLeft;
+        const moveRight =
+          keysHeld.has('KeyD') || keysHeld.has('ArrowRight') || touchMoveRight;
         const moveX = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
 
         const intent = {
           moveX,
           targetBobbinX: moveX !== 0 ? null : targetBobbinX,
           aimWorld: pointerWorld,
-          winding: keysHeld.has('Space') || mouseDown,
+          winding: keysHeld.has('Space') || mouseDown || touchWinding,
           castJustPressed,
           releaseJustPressed,
           switchLaneDelta,

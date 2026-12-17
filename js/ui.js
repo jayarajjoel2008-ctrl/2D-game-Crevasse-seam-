@@ -30,6 +30,13 @@
     const pauseBtn = document.getElementById('pause-btn');
     const hudGuidance = document.getElementById('hud-guidance');
 
+    const dpadUp = document.getElementById('dpad-up');
+    const dpadDown = document.getElementById('dpad-down');
+    const dpadLeft = document.getElementById('dpad-left');
+    const dpadRight = document.getElementById('dpad-right');
+    const touchCastBtn = document.getElementById('touch-cast-btn');
+    const touchReleaseBtn = document.getElementById('touch-release-btn');
+
     const statusModal = document.getElementById('status-modal');
     const modalKicker = document.getElementById('modal-kicker');
     const modalSeedPill = document.getElementById('modal-seed-pill');
@@ -86,6 +93,62 @@
       pauseBtn.blur();
       handlers.onPause();
     });
+
+    function bindHoldButton(btn, onPress, onRelease) {
+      if (!btn) return;
+      const start = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        btn.classList.add('is-pressed');
+        onPress();
+      };
+      const end = (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (btn.classList.contains('is-pressed')) {
+          btn.classList.remove('is-pressed');
+          if (onRelease) onRelease();
+        }
+      };
+      btn.addEventListener('pointerdown', start);
+      btn.addEventListener('pointerup', end);
+      btn.addEventListener('pointercancel', end);
+      btn.addEventListener('pointerleave', end);
+    }
+
+    bindHoldButton(
+      dpadLeft,
+      () => handlers.onTouchMove('left', true),
+      () => handlers.onTouchMove('left', false)
+    );
+    bindHoldButton(
+      dpadRight,
+      () => handlers.onTouchMove('right', true),
+      () => handlers.onTouchMove('right', false)
+    );
+    bindHoldButton(dpadUp, () => handlers.onTouchSwitchLane(-1));
+    bindHoldButton(dpadDown, () => handlers.onTouchSwitchLane(1));
+    bindHoldButton(
+      touchCastBtn,
+      () => handlers.onTouchCastStart(),
+      () => handlers.onTouchCastEnd()
+    );
+    bindHoldButton(touchReleaseBtn, () => handlers.onTouchRelease());
+
+    function clearTouchVisuals() {
+      for (const el of [
+        dpadUp,
+        dpadDown,
+        dpadLeft,
+        dpadRight,
+        touchCastBtn,
+        touchReleaseBtn,
+      ]) {
+        if (el) el.classList.remove('is-pressed');
+      }
+    }
 
     function renderMuteIcon(muted) {
       muteBtn.setAttribute(
@@ -257,6 +320,10 @@
 
       windChart.update(hud);
       renderMuteIcon(muted);
+
+      const singleLane = hud.laneCount <= 1;
+      if (dpadUp) dpadUp.classList.toggle('is-disabled', singleLane);
+      if (dpadDown) dpadDown.classList.toggle('is-disabled', singleLane);
 
       if (hud.corniceWarning) {
         hudGuidance.textContent =
@@ -435,7 +502,7 @@
       renderModal(state);
     }
 
-    return { sync };
+    return { sync, clearTouchVisuals };
   }
 
   CS.createUiController = createUiController;
