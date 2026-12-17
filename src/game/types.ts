@@ -117,6 +117,8 @@ export interface Particle {
   size: number;
   color: string;
   kind: 'snow' | 'spark' | 'snap' | 'thread';
+  depth: number;
+  phase: number;
 }
 
 export interface FloatingCue {

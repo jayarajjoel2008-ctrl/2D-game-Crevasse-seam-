@@ -9,7 +9,7 @@ import { StatusModal } from './components/StatusModal';
 import { TitleOverlay } from './components/TitleOverlay';
 import { soundEngine } from './game/audio';
 import { createInitialSimulation, LEVELS, WORLD_H, WORLD_W } from './game/levels';
-import { buildHudSnapshot, stepSimulation } from './game/physics';
+import { buildHudSnapshot, computeWindForce, stepSimulation } from './game/physics';
 import {
   computeViewportTransform,
   ParticlePool,
@@ -283,7 +283,6 @@ export default function App() {
     let rafId = 0;
     let lastTime = performance.now();
     let hudSyncAccum = 0;
-    let snowAccum = 0;
     let lastOutcome = simRef.current.outcome;
 
     const frame = (now: number) => {
@@ -298,26 +297,19 @@ export default function App() {
       const sim = simRef.current;
       const particles = particlesRef.current;
 
-      // Ambient alpine snow flurries only while active
+      // Ambient alpine snow flurries react dynamically to current wind gusts
       if (curPhase === 'title' || curPhase === 'playing') {
-        snowAccum += rawDt;
-        while (snowAccum >= 0.06) {
-          snowAccum -= 0.06;
-          particles.spawn(
-            Math.random() * WORLD_W,
-            -10,
-            sim.wind.currentForce * 0.4 + (Math.random() - 0.5) * 18,
-            28 + Math.random() * 24,
-            4.5,
-            1.4 + Math.random() * 1.8,
-            'rgba(226, 242, 254, 0.75)',
-            'snow'
-          );
-        }
+        particles.emitSnowFlurries(rawDt, sim.wind.currentForce);
       }
 
       if (curPhase === 'title') {
         sim.elapsed += totalDt;
+        sim.wind.currentForce = computeWindForce(
+          sim.wind.baseForce,
+          sim.wind.gustAmplitude,
+          sim.wind.gustPeriod,
+          sim.elapsed
+        );
         const b = sim.bobbins[0];
         if (b) {
           b.x = 760 + Math.sin(sim.elapsed * 0.65) * 140;

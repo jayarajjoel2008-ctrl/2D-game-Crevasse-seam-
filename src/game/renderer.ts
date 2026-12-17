@@ -9,11 +9,39 @@ import {
   SnowCornice,
 } from './types';
 
-const POOL_SIZE = 240;
+const POOL_SIZE = 420;
+const SNOW_COLOR = 'rgba(226, 242, 254, 0.85)';
+
+export interface SnowFlurryParams {
+  gustIntensity: number;
+  spawnInterval: number;
+  sideSpawnChance: number;
+  horizontalSpeedScale: number;
+}
+
+/**
+ * Computes snow flurry emission density and wind-coupling parameters from
+ * the signed horizontal wind force so calm periods stay gentle and gusts
+ * drive denser, faster flurries.
+ */
+export function computeSnowFlurryParams(windForce: number): SnowFlurryParams {
+  const absWind = Math.abs(windForce);
+  const gustIntensity = Math.min(1.5, absWind / 45);
+  const spawnInterval = 0.092 / (1 + gustIntensity * 3.0);
+  const sideSpawnChance = Math.min(0.55, absWind / 90);
+  const horizontalSpeedScale = 4.8 + gustIntensity * 1.4;
+  return {
+    gustIntensity,
+    spawnInterval,
+    sideSpawnChance,
+    horizontalSpeedScale,
+  };
+}
 
 export class ParticlePool {
   public readonly items: Particle[];
   private cursor = 0;
+  private snowAccum = 0;
 
   constructor() {
     this.items = Array.from({ length: POOL_SIZE }, () => ({
@@ -27,7 +55,32 @@ export class ParticlePool {
       size: 2,
       color: '#ffffff',
       kind: 'snow',
+      depth: 1,
+      phase: 0,
     }));
+  }
+
+  private acquireSlot(allowOverwriteNonSnow: boolean): Particle | null {
+    for (let i = 0; i < POOL_SIZE; i++) {
+      const idx = (this.cursor + i) % POOL_SIZE;
+      if (!this.items[idx].active) {
+        this.cursor = (idx + 1) % POOL_SIZE;
+        return this.items[idx];
+      }
+    }
+    if (!allowOverwriteNonSnow) {
+      for (let i = 0; i < POOL_SIZE; i++) {
+        const idx = (this.cursor + i) % POOL_SIZE;
+        if (this.items[idx].kind === 'snow') {
+          this.cursor = (idx + 1) % POOL_SIZE;
+          return this.items[idx];
+        }
+      }
+      return null;
+    }
+    const fallback = this.items[this.cursor];
+    this.cursor = (this.cursor + 1) % POOL_SIZE;
+    return fallback;
   }
 
   public spawn(
@@ -38,10 +91,12 @@ export class ParticlePool {
     life: number,
     size: number,
     color: string,
-    kind: Particle['kind']
+    kind: Particle['kind'],
+    depth = 1,
+    phase = 0
   ) {
-    const p = this.items[this.cursor];
-    this.cursor = (this.cursor + 1) % POOL_SIZE;
+    const p = this.acquireSlot(kind !== 'snow');
+    if (!p) return;
     p.active = true;
     p.x = x;
     p.y = y;
@@ -52,6 +107,43 @@ export class ParticlePool {
     p.size = size;
     p.color = color;
     p.kind = kind;
+    p.depth = depth;
+    p.phase = phase;
+  }
+
+  /**
+   * Emits ambient alpine snow flurries at a rate, entry edge, and initial
+   * velocity scaled dynamically by the current wind force.
+   */
+  public emitSnowFlurries(dt: number, windForce: number): number {
+    const params = computeSnowFlurryParams(windForce);
+    this.snowAccum = Math.min(this.snowAccum + Math.max(0, dt), 0.25);
+
+    let spawned = 0;
+    while (this.snowAccum >= params.spawnInterval) {
+      this.snowAccum -= params.spawnInterval;
+      const depth = 0.45 + Math.random() * 0.8;
+      const phase = Math.random() * Math.PI * 2;
+      const fromUpwindEdge = Math.random() < params.sideSpawnChance;
+      const x = fromUpwindEdge
+        ? windForce >= 0
+          ? -12
+          : WORLD_W + 12
+        : Math.random() * WORLD_W;
+      const y = fromUpwindEdge ? Math.random() * (WORLD_H * 0.85) : -10;
+      const vx =
+        windForce * params.horizontalSpeedScale * depth +
+        (Math.random() - 0.5) * 22;
+      const vy =
+        (32 + depth * 30) * (1 + params.gustIntensity * 0.35) +
+        (Math.random() - 0.5) * 12;
+      const life = 3.8 + (1.25 - depth) * 1.1;
+      const size = 1.1 + depth * 1.4;
+
+      this.spawn(x, y, vx, vy, life, size, SNOW_COLOR, 'snow', depth, phase);
+      spawned++;
+    }
+    return spawned;
   }
 
   public burst(
@@ -79,6 +171,12 @@ export class ParticlePool {
   }
 
   public update(dt: number, windForce: number) {
+    if (dt <= 0) return;
+    const params = computeSnowFlurryParams(windForce);
+    const absWind = Math.abs(windForce);
+    const snowXResponse = 1 - Math.exp(-3.4 * dt);
+    const snowYResponse = 1 - Math.exp(-2.8 * dt);
+
     for (let i = 0; i < POOL_SIZE; i++) {
       const p = this.items[i];
       if (!p.active) continue;
@@ -87,10 +185,31 @@ export class ParticlePool {
         p.active = false;
         continue;
       }
-      p.vx += windForce * 0.5 * dt;
+
       if (p.kind === 'snow') {
-        p.vy += 38 * dt;
-      } else if (p.kind === 'thread') {
+        const flutterX =
+          Math.sin(p.phase + p.life * 3.2) * (10 + absWind * 0.45);
+        const targetVx =
+          windForce * params.horizontalSpeedScale * p.depth + flutterX;
+        p.vx += (targetVx - p.vx) * snowXResponse;
+
+        const flutterY =
+          Math.cos(p.phase + p.life * 2.6) * (6 + absWind * 0.25);
+        const targetVy =
+          (34 + p.depth * 32) * (1 + params.gustIntensity * 0.4) + flutterY;
+        p.vy += (targetVy - p.vy) * snowYResponse;
+
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        if (p.y > WORLD_H + 30 || p.x < -80 || p.x > WORLD_W + 80) {
+          p.active = false;
+        }
+        continue;
+      }
+
+      p.vx += windForce * 0.5 * dt;
+      if (p.kind === 'thread') {
         p.vy += 120 * dt;
       } else {
         p.vx *= Math.pow(0.2, dt);
@@ -689,6 +808,59 @@ function drawCornice(
   ctx.restore();
 }
 
+function drawParticles(ctx: CanvasRenderingContext2D, particles: ParticlePool) {
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  for (let i = 0; i < particles.items.length; i++) {
+    const p = particles.items[i];
+    if (!p.active) continue;
+
+    const lifeRatio = Math.max(0, Math.min(1, p.life / p.maxLife));
+
+    if (p.kind === 'snow') {
+      // Smooth fade-in and fade-out envelope weighted by parallax depth
+      const ageRatio = 1 - lifeRatio;
+      const fadeIn = Math.min(1, ageRatio / 0.1);
+      const fadeOut = Math.min(1, lifeRatio / 0.28);
+      const depthAlpha = 0.45 + Math.min(1, p.depth) * 0.5;
+      ctx.globalAlpha = fadeIn * fadeOut * depthAlpha;
+
+      const speed = Math.hypot(p.vx, p.vy);
+      const streak = Math.min(
+        16,
+        Math.max(0, (Math.abs(p.vx) - 45) * 0.065 * p.depth)
+      );
+
+      if (streak > 0.8 && speed > 1) {
+        const nx = p.vx / speed;
+        const ny = p.vy / speed;
+        const half = streak * 0.5;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.size * 1.35;
+        ctx.beginPath();
+        ctx.moveTo(p.x - nx * half, p.y - ny * half);
+        ctx.lineTo(p.x + nx * half, p.y + ny * half);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      continue;
+    }
+
+    ctx.globalAlpha = lifeRatio;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 export function renderSimulation(
   ctx: CanvasRenderingContext2D,
   canvasWidth: number,
@@ -771,17 +943,7 @@ export function renderSimulation(
   }
 
   // Pooled particles
-  for (let i = 0; i < particles.items.length; i++) {
-    const p = particles.items[i];
-    if (!p.active) continue;
-    const alpha = Math.max(0, Math.min(1, p.life / p.maxLife));
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
+  drawParticles(ctx, particles);
 
   // Floating world cues
   for (const cue of state.cues) {
