@@ -534,6 +534,20 @@
         }
 
         const events = frameEvents;
+        let maxTension = 0;
+        for (let bi = 0; bi < sim.bobbins.length; bi++) {
+          const t = sim.bobbins[bi].threadTension || 0;
+          if (t > maxTension) maxTension = t;
+        }
+        const shearActive = sim.cornices.some(
+          (c) => c.phase === 'telegraph' || c.phase === 'shearing'
+        );
+        CS.soundEngine.updateWind(
+          sim.wind.currentForce,
+          sim.outcome === 'none',
+          shearActive,
+          maxTension
+        );
 
         for (const ev of events) {
           if (ev.type === 'cast') {
@@ -596,15 +610,6 @@
             CS.soundEngine.playDefeat();
           }
         }
-
-        const shearActive = sim.cornices.some(
-          (c) => c.phase === 'telegraph' || c.phase === 'shearing'
-        );
-        CS.soundEngine.updateWind(
-          sim.wind.currentForce,
-          sim.outcome === 'none',
-          shearActive
-        );
 
         if (sim.outcome !== 'none' && lastOutcome === 'none') {
           CS.soundEngine.stopWind();

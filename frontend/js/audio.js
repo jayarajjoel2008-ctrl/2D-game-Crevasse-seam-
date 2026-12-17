@@ -1,27 +1,60 @@
 (() => {
   const CS = (window.CrevasseSeam = window.CrevasseSeam || {});
 
-  function computeWindAudioParams(windForce, isShearActive = false) {
+  function computeWindAudioParams(
+    windForce,
+    isShearActive = false,
+    threadTension = 0
+  ) {
     const absWind = Math.abs(windForce || 0);
     const intensity = Math.min(1.25, absWind / 48);
+    const tension = Math.max(0, Math.min(1.35, threadTension || 0));
     const shearBoost = isShearActive ? 0.14 : 0;
-    const effective = Math.min(1.35, intensity + shearBoost);
+    const effective = Math.min(
+      1.45,
+      intensity + shearBoost + tension * 0.24
+    );
 
+    const howlPitchShift =
+      1 + intensity * 0.42 + tension * 0.28 + (isShearActive ? 0.12 : 0);
     const gain = 0.008 + effective * 0.056;
-    const filterFreq = 190 + effective * 490;
-    const filterQ = 1.5 + effective * 1.4;
-    const playbackRate = 0.84 + Math.min(0.48, effective * 0.38);
-    const whistleFreq = 175 + effective * 240;
-    const whistleGain = effective > 0.45 ? (effective - 0.45) * 0.022 : 0.0001;
+    const filterFreq = Math.min(1400, (185 + effective * 480) * (0.9 + howlPitchShift * 0.14));
+    const filterQ = 1.5 + intensity * 1.3 + tension * 1.85;
+    const playbackRate = 0.84 + Math.min(0.64, intensity * 0.38 + tension * 0.24);
+    const whistleFreq = 165 * howlPitchShift + effective * 125;
+    const whistleGain = effective > 0.38 ? (effective - 0.38) * 0.024 : 0.0001;
+    const lfoRate = 0.24 + intensity * 0.38 + tension * 0.22;
+    const lfoDepth = 18 + intensity * 46 + tension * 34;
 
     return {
       intensity,
+      tension,
+      howlPitchShift,
       gain,
       filterFreq,
       filterQ,
       playbackRate,
       whistleFreq,
       whistleGain,
+      lfoRate,
+      lfoDepth,
+    };
+  }
+
+  function computeIceReverbParams(windForce, threadTension = 0) {
+    const absWind = Math.abs(windForce || 0);
+    const gustFactor = Math.min(1.25, absWind / 48);
+    const tensionFactor = Math.max(0, Math.min(1.35, threadTension || 0));
+    const energy = Math.min(1.45, gustFactor * 0.65 + tensionFactor * 0.78);
+
+    return {
+      gustFactor,
+      tensionFactor,
+      energy,
+      wetGain: 0.14 + energy * 0.34,
+      reverbFilterFreq: 950 + energy * 2350,
+      reverbFilterQ: 0.8 + tensionFactor * 1.9,
+      crackPitchShift: 1 + gustFactor * 0.18 + tensionFactor * 0.28,
     };
   }
 
@@ -29,8 +62,14 @@
     constructor() {
       this.ctx = null;
       this.noiseBuffer = null;
+      this.iceReverbBuffer = null;
       this.muted = false;
       this.windNodes = null;
+      this.iceReverbNodes = null;
+      this.lastWindForce = 0;
+      this.lastTension = 0;
+      this.lastShearActive = false;
+      this.nextStressCrackTime = 0;
     }
 
     isMuted() {
@@ -90,6 +129,104 @@
       return buffer;
     }
 
+    getIceReverbBuffer(ctx) {
+      if (this.iceReverbBuffer && this.iceReverbBuffer.sampleRate === ctx.sampleRate) {
+        return this.iceReverbBuffer;
+      }
+      if (typeof ctx.createBuffer !== 'function') {
+        return null;
+      }
+      const duration = 1.35;
+      const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
+      const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buffer.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          const t = i / ctx.sampleRate;
+          const decay = Math.exp(-t * 3.1);
+          const reflection = i < Math.floor(ctx.sampleRate * 0.08) && i % 420 < 4 ? 1.4 : 1;
+          data[i] = (Math.random() * 2 - 1) * decay * reflection * 0.55;
+        }
+      }
+      this.iceReverbBuffer = buffer;
+      return buffer;
+    }
+
+    ensureIceReverbBus(ctx) {
+      if (this.iceReverbNodes) return this.iceReverbNodes;
+      if (
+        typeof ctx.createBiquadFilter !== 'function' ||
+        typeof ctx.createGain !== 'function'
+      ) {
+        return null;
+      }
+
+      const now = ctx.currentTime;
+      const input = ctx.createGain();
+      input.gain.setValueAtTime(1, now);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1400, now);
+      filter.Q.setValueAtTime(1.1, now);
+
+      const wetGain = ctx.createGain();
+      wetGain.gain.setValueAtTime(0.2, now);
+
+      let processor = null;
+      if (typeof ctx.createConvolver === 'function') {
+        const convolver = ctx.createConvolver();
+        const ir = this.getIceReverbBuffer(ctx);
+        if (ir) convolver.buffer = ir;
+        input.connect(convolver);
+        convolver.connect(filter);
+        processor = convolver;
+      } else if (typeof ctx.createDelay === 'function') {
+        const delay = ctx.createDelay(1.0);
+        delay.delayTime.setValueAtTime(0.095, now);
+        const fb = ctx.createGain();
+        fb.gain.setValueAtTime(0.32, now);
+        input.connect(delay);
+        delay.connect(fb);
+        fb.connect(delay);
+        delay.connect(filter);
+        processor = delay;
+      } else {
+        input.connect(filter);
+      }
+
+      filter.connect(wetGain);
+      wetGain.connect(ctx.destination);
+
+      this.iceReverbNodes = {
+        input,
+        processor,
+        filter,
+        wetGain,
+      };
+      return this.iceReverbNodes;
+    }
+
+    updateIceReverb(windForce = this.lastWindForce, threadTension = this.lastTension) {
+      if (!this.ctx) return null;
+      const bus = this.ensureIceReverbBus(this.ctx);
+      if (!bus) return null;
+
+      const reverbParams = computeIceReverbParams(windForce, threadTension);
+      const now = this.ctx.currentTime;
+      const smooth = 0.08;
+      if (typeof bus.filter.frequency.setTargetAtTime === 'function') {
+        bus.filter.frequency.setTargetAtTime(reverbParams.reverbFilterFreq, now, smooth);
+        bus.filter.Q.setTargetAtTime(reverbParams.reverbFilterQ, now, smooth);
+        bus.wetGain.gain.setTargetAtTime(reverbParams.wetGain, now, smooth);
+      } else {
+        bus.filter.frequency.setValueAtTime(reverbParams.reverbFilterFreq, now);
+        bus.filter.Q.setValueAtTime(reverbParams.reverbFilterQ, now);
+        bus.wetGain.gain.setValueAtTime(reverbParams.wetGain, now);
+      }
+      return reverbParams;
+    }
+
     tone(freq, endFreq, duration, type, gainPeak, delay = 0) {
       const ctx = this.ensureContext();
       if (!ctx) return;
@@ -119,6 +256,7 @@
       q = 1,
       gainPeak,
       delay = 0,
+      reverbSend = 0,
     }) {
       const ctx = this.ensureContext();
       if (!ctx) return;
@@ -147,22 +285,40 @@
       src.connect(filter);
       filter.connect(gain);
       gain.connect(ctx.destination);
+      if (reverbSend > 0) {
+        const bus = this.ensureIceReverbBus(ctx);
+        if (bus) {
+          this.updateIceReverb(this.lastWindForce, this.lastTension);
+          const sendGain = ctx.createGain();
+          sendGain.gain.setValueAtTime(reverbSend, now);
+          gain.connect(sendGain);
+          sendGain.connect(bus.input);
+        }
+      }
       src.start(now);
       src.stop(now + duration + 0.03);
     }
 
     crack(centerFreq, duration, gainPeak, delay = 0) {
+      const reverbParams = computeIceReverbParams(
+        this.lastWindForce,
+        this.lastTension
+      );
+      const shiftedFreq = centerFreq * reverbParams.crackPitchShift;
+      const crackQ = 2.6 + reverbParams.tensionFactor * 1.4;
+      const reverbSend = 0.45 + reverbParams.energy * 0.35;
       this.noiseBurst({
         duration,
         filterType: 'bandpass',
-        freqStart: centerFreq,
-        freqEnd: Math.max(240, centerFreq * 0.42),
-        q: 2.6,
+        freqStart: shiftedFreq,
+        freqEnd: Math.max(260, shiftedFreq * 0.42),
+        q: crackQ,
         gainPeak,
         delay,
+        reverbSend,
       });
       this.tone(
-        centerFreq * 0.45,
+        shiftedFreq * 0.45,
         95,
         Math.min(0.055, duration),
         'sawtooth',
@@ -172,6 +328,10 @@
     }
 
     rumble(freqStart, freqEnd, duration, gainPeak, delay = 0) {
+      const reverbParams = computeIceReverbParams(
+        this.lastWindForce,
+        this.lastTension
+      );
       this.noiseBurst({
         duration,
         filterType: 'lowpass',
@@ -180,6 +340,7 @@
         q: 0.9,
         gainPeak,
         delay,
+        reverbSend: 0.28 + reverbParams.gustFactor * 0.2,
       });
       this.tone(freqStart, freqEnd, duration, 'triangle', gainPeak * 0.45, delay);
     }
@@ -216,6 +377,8 @@
 
       let whistleOsc = null;
       let whistleGain = null;
+      let howlLfo = null;
+      let howlLfoGain = null;
       if (typeof ctx.createOscillator === 'function') {
         whistleOsc = ctx.createOscillator();
         whistleOsc.type = 'sine';
@@ -227,6 +390,18 @@
         whistleOsc.connect(whistleGain);
         whistleGain.connect(ctx.destination);
         whistleOsc.start(now);
+
+        howlLfo = ctx.createOscillator();
+        howlLfo.type = 'sine';
+        howlLfo.frequency.setValueAtTime(0.32, now);
+
+        howlLfoGain = ctx.createGain();
+        howlLfoGain.gain.setValueAtTime(24, now);
+
+        howlLfo.connect(howlLfoGain);
+        howlLfoGain.connect(filter.frequency);
+        howlLfoGain.connect(whistleOsc.frequency);
+        howlLfo.start(now);
       }
 
       this.windNodes = {
@@ -235,6 +410,8 @@
         gain,
         whistleOsc,
         whistleGain,
+        howlLfo,
+        howlLfoGain,
       };
       return this.windNodes;
     }
@@ -258,10 +435,19 @@
     }
 
     /**
-     * Modulates the continuous alpine wind loop's volume, bandpass cutoff,
-     * playback pitch, and high-gust whistle proportional to wind shear force.
+     * Modulates the continuous alpine wind loop, howling pitch shifts,
+     * and dynamic cracking-ice reverb filter proportional to wind shear and tension.
      */
-    updateWind(windForce, active, isShearActive = false) {
+    updateWind(
+      windForce,
+      active,
+      isShearActive = false,
+      threadTension = 0
+    ) {
+      this.lastWindForce = windForce || 0;
+      this.lastTension = threadTension || 0;
+      this.lastShearActive = Boolean(isShearActive);
+
       if (this.muted || !active) {
         this.silenceWind();
         return;
@@ -274,7 +460,12 @@
       const nodes = this.ensureWindNodes(this.ctx);
       if (!nodes) return;
 
-      const params = computeWindAudioParams(windForce, isShearActive);
+      const params = computeWindAudioParams(
+        windForce,
+        isShearActive,
+        threadTension
+      );
+      this.updateIceReverb(windForce, threadTension);
       const now = this.ctx.currentTime;
       const smooth = 0.08;
 
@@ -312,6 +503,32 @@
           nodes.whistleOsc.frequency.setValueAtTime(params.whistleFreq, now);
           nodes.whistleGain.gain.setValueAtTime(params.whistleGain, now);
         }
+      }
+
+      if (nodes.howlLfo && nodes.howlLfoGain) {
+        if (typeof nodes.howlLfo.frequency.setTargetAtTime === 'function') {
+          nodes.howlLfo.frequency.setTargetAtTime(params.lfoRate, now, smooth);
+          nodes.howlLfoGain.gain.setTargetAtTime(params.lfoDepth, now, smooth);
+        } else {
+          nodes.howlLfo.frequency.setValueAtTime(params.lfoRate, now);
+          nodes.howlLfoGain.gain.setValueAtTime(params.lfoDepth, now);
+        }
+      }
+
+      // Trigger subtle ice stress micro-cracks through the cavern reverb when gusts/tension spike
+      if (this.nextStressCrackTime === 0) {
+        this.nextStressCrackTime = now + 0.35;
+      }
+      const stress = params.intensity * 0.55 + params.tension * 0.75;
+      if (stress >= 0.85 && now >= this.nextStressCrackTime) {
+        const cooldown = Math.max(1.3, 3.4 - stress * 1.15);
+        this.nextStressCrackTime = now + cooldown + Math.random() * 0.8;
+        this.crack(
+          1650 + Math.random() * 750,
+          0.055,
+          Math.min(0.055, 0.022 + stress * 0.022),
+          0
+        );
       }
     }
 
@@ -383,6 +600,7 @@
   }
 
   CS.computeWindAudioParams = computeWindAudioParams;
+  CS.computeIceReverbParams = computeIceReverbParams;
   CS.SoundEngine = SoundEngine;
   CS.soundEngine = new SoundEngine();
 })();
