@@ -408,6 +408,15 @@ export function createInitialSimulation(levelId: number): SimulationState {
     blocks: clone.blocks,
     cornices: clone.cornices,
     wind: clone.wind,
+    windHistory: [
+      {
+        time: 0,
+        velocity: clone.wind.currentForce,
+        gust: Math.abs(clone.wind.currentForce),
+        shearActive: false,
+      },
+    ],
+    nextWindSampleTime: 0.25,
     outcome: 'none',
     outcomeReason: '',
     hitstopTimer: 0,

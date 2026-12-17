@@ -131,6 +131,13 @@ export interface FloatingCue {
   maxLife: number;
 }
 
+export interface WindHistorySample {
+  time: number;
+  velocity: number;
+  gust: number;
+  shearActive: boolean;
+}
+
 export interface SimulationState {
   levelId: number;
   levelName: string;
@@ -148,6 +155,8 @@ export interface SimulationState {
   blocks: PolarityBlock[];
   cornices: SnowCornice[];
   wind: WindState;
+  windHistory: WindHistorySample[];
+  nextWindSampleTime: number;
   outcome: OutcomeKind;
   outcomeReason: string;
   hitstopTimer: number;
@@ -181,6 +190,11 @@ export interface HudSnapshot {
   laneCount: number;
   laneLabels: string[];
   windForce: number;
+  windBaseForce: number;
+  windGustAmplitude: number;
+  windGustPeriod: number;
+  windHistory: WindHistorySample[];
+  nextShearCountdown: number | null;
   corniceWarning: boolean;
   corniceGraceRemaining: number;
   outcome: OutcomeKind;

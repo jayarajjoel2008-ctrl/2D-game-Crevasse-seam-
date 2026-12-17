@@ -204,13 +204,36 @@ export function stepSimulation(
       state.lanes.length;
   }
 
-  // Update dynamic alpine wind
+  // Update dynamic alpine wind & record rolling history
   state.wind.currentForce = computeWindForce(
     state.wind.baseForce,
     state.wind.gustAmplitude,
     state.wind.gustPeriod,
     state.elapsed
   );
+
+  while (state.elapsed >= state.nextWindSampleTime) {
+    const sampleTime = Number(state.nextWindSampleTime.toFixed(2));
+    const sampleVelocity = computeWindForce(
+      state.wind.baseForce,
+      state.wind.gustAmplitude,
+      state.wind.gustPeriod,
+      sampleTime
+    );
+    const shearActive = state.cornices.some(
+      (c) => c.phase === 'telegraph' || c.phase === 'shearing'
+    );
+    state.windHistory.push({
+      time: sampleTime,
+      velocity: sampleVelocity,
+      gust: Math.abs(sampleVelocity),
+      shearActive,
+    });
+    if (state.windHistory.length > 48) {
+      state.windHistory.shift();
+    }
+    state.nextWindSampleTime += 0.25;
+  }
 
   // Move active bobbin & update all bobbins
   const activeBobbin = state.bobbins[state.activeLane] ?? state.bobbins[0];
@@ -557,6 +580,22 @@ export function stepSimulation(
   return events;
 }
 
+export function computeNextShearCountdown(cornices: SnowCornice[]): number | null {
+  if (cornices.length === 0) return null;
+  let soonest = Infinity;
+  for (const c of cornices) {
+    if (c.phase === 'shearing') {
+      return 0;
+    }
+    if (c.phase === 'telegraph') {
+      soonest = Math.min(soonest, Math.max(0, c.timer));
+    } else {
+      soonest = Math.min(soonest, Math.max(0, c.timer) + c.telegraphDuration);
+    }
+  }
+  return Number.isFinite(soonest) ? soonest : null;
+}
+
 export function buildHudSnapshot(state: SimulationState): HudSnapshot {
   const lockedCount = state.slots.filter((s) => s.locked).length;
   const corniceWarning = state.cornices.some((c) => c.phase === 'telegraph' || c.phase === 'shearing');
@@ -578,6 +617,11 @@ export function buildHudSnapshot(state: SimulationState): HudSnapshot {
     laneCount: state.lanes.length,
     laneLabels: state.lanes.map((l) => l.label),
     windForce: state.wind.currentForce,
+    windBaseForce: state.wind.baseForce,
+    windGustAmplitude: state.wind.gustAmplitude,
+    windGustPeriod: state.wind.gustPeriod,
+    windHistory: state.windHistory.slice(),
+    nextShearCountdown: computeNextShearCountdown(state.cornices),
     corniceWarning,
     corniceGraceRemaining,
     outcome: state.outcome,

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { HudSnapshot } from '../game/types';
+import { WindGustChart } from './WindGustChart';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -132,8 +133,11 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         )}
 
-        {/* Right: Utility SVG Icon Buttons */}
-        <div className="pointer-events-auto flex items-center gap-2">
+        {/* Right: Wind Velocity & Gust Chart + Utility SVG Icon Buttons */}
+        <div className="flex items-start gap-2.5">
+          <WindGustChart hud={hud} />
+
+          <div className="pointer-events-auto flex items-center gap-2">
           <button
             type="button"
             tabIndex={-1}
@@ -194,6 +198,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               <rect x="14" y="4" width="4" height="16" rx="1" />
             </svg>
           </button>
+          </div>
         </div>
       </div>
 

@@ -394,12 +394,17 @@ export default function App() {
             hudSyncAccum = 0;
             const nextHud = buildHudSnapshot(sim);
             setHud((prev) => {
+              const prevLatest = prev.windHistory[prev.windHistory.length - 1]?.time;
+              const nextLatest = nextHud.windHistory[nextHud.windHistory.length - 1]?.time;
               if (
                 prev.levelId === nextHud.levelId &&
                 prev.lockedCount === nextHud.lockedCount &&
                 Math.round(prev.spool) === Math.round(nextHud.spool) &&
                 Math.floor(prev.elapsed) === Math.floor(nextHud.elapsed) &&
                 Math.round(prev.windForce) === Math.round(nextHud.windForce) &&
+                prev.windHistory.length === nextHud.windHistory.length &&
+                prevLatest === nextLatest &&
+                prev.nextShearCountdown === nextHud.nextShearCountdown &&
                 prev.activeLane === nextHud.activeLane &&
                 prev.corniceWarning === nextHud.corniceWarning &&
                 Math.ceil(prev.corniceGraceRemaining) ===
