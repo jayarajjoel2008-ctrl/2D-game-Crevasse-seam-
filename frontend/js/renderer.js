@@ -650,6 +650,8 @@
     }
 
     ctx.translate(bobbin.x, bobbin.y);
+    const tilt = Math.max(-0.14, Math.min(0.14, (bobbin.vx || 0) * 0.00028));
+    ctx.rotate(tilt);
 
     if (isActive) {
       ctx.save();
@@ -709,7 +711,7 @@
 
     ctx.save();
     ctx.translate(0, 14);
-    ctx.rotate(bobbin.aimAngle - Math.PI / 2);
+    ctx.rotate(bobbin.aimAngle - tilt - Math.PI / 2);
     ctx.fillStyle = '#E2E8F0';
     ctx.beginPath();
     ctx.moveTo(-6, 0);
@@ -922,6 +924,16 @@
     } else {
       ctx.translate(vp.offsetX, vp.offsetY);
       ctx.scale(vp.scale, vp.scale);
+
+      const cam = state.camera;
+      if (cam) {
+        const cx = CS.WORLD_W * 0.5;
+        const cy = CS.WORLD_H * 0.5;
+        const z = cam.zoom || 1;
+        ctx.translate(cx + (cam.x || 0), cy + (cam.y || 0));
+        ctx.scale(z, z);
+        ctx.translate(-cx, -cy);
+      }
     }
 
     if (state.shakeTrauma > 0) {

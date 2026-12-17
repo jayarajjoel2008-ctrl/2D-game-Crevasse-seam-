@@ -156,19 +156,26 @@
               >
                 0 / 2
               </div>
+              <div class="seams-track">
+                <div
+                  id="seams-progress-fill"
+                  class="seams-progress-fill"
+                  style="width: 0%"
+                ></div>
+              </div>
             </div>
 
             <div class="hud-divider-sm"></div>
 
             <div class="spool-block">
               <div class="spool-header">
-                <span class="hud-kicker">Spool</span>
+                <span class="hud-kicker">Spool Health</span>
                 <span
                   id="hud-spool"
                   class="font-mono-tabular spool-value"
                   data-testid="hud-spool"
                 >
-                  100m
+                  100m · 100%
                 </span>
               </div>
               <div id="spool-track" class="spool-track">
@@ -181,6 +188,16 @@
 
             <div class="hud-wind-time">
               <div>
+                <div class="hud-kicker">Score</div>
+                <div
+                  id="hud-score"
+                  class="font-mono-tabular hud-score-val"
+                  data-testid="hud-score"
+                >
+                  0
+                </div>
+              </div>
+              <div>
                 <div class="hud-kicker">Wind</div>
                 <div id="hud-wind" class="font-mono-tabular hud-wind-val">→ 16 kt</div>
               </div>
@@ -188,6 +205,13 @@
                 <div class="hud-kicker">Time</div>
                 <div id="hud-time" class="font-mono-tabular hud-time-val">0s</div>
               </div>
+              <span
+                id="hud-live-status"
+                class="font-mono-tabular hud-live-status is-ready"
+                data-testid="hud-live-status"
+              >
+                READY
+              </span>
             </div>
           </div>
 

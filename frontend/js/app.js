@@ -224,8 +224,15 @@
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return null;
       const vp = CS.computeViewportTransform(rect.width, rect.height);
-      const wx = (clientX - rect.left - vp.offsetX) / vp.scale;
-      const wy = (clientY - rect.top - vp.offsetY) / vp.scale;
+      let wx = (clientX - rect.left - vp.offsetX) / vp.scale;
+      let wy = (clientY - rect.top - vp.offsetY) / vp.scale;
+      if (appState.phase === 'playing' && sim.camera) {
+        const cx = CS.WORLD_W * 0.5;
+        const cy = CS.WORLD_H * 0.5;
+        const z = sim.camera.zoom || 1;
+        wx = (wx - (cx + (sim.camera.x || 0))) / z + cx;
+        wy = (wy - (cy + (sim.camera.y || 0))) / z + cy;
+      }
       return {
         x: Math.max(0, Math.min(CS.WORLD_W, wx)),
         y: Math.max(0, Math.min(CS.WORLD_H, wy)),
@@ -400,6 +407,7 @@
       return !(
         prev.levelId === next.levelId &&
         prev.lockedCount === next.lockedCount &&
+        prev.score === next.score &&
         Math.round(prev.spool) === Math.round(next.spool) &&
         Math.floor(prev.elapsed) === Math.floor(next.elapsed) &&
         Math.round(prev.windForce) === Math.round(next.windForce) &&
@@ -410,6 +418,9 @@
           (next.upcomingShearWindows || []).length &&
         (prevWin && prevWin.startOffset) === (nextWin && nextWin.startOffset) &&
         prev.activeLane === next.activeLane &&
+        prev.hookState === next.hookState &&
+        (prev.liveStatus && prev.liveStatus.code) ===
+          (next.liveStatus && next.liveStatus.code) &&
         prev.tensionWarning === next.tensionWarning &&
         Math.round((prev.threadTension || 0) * 100) ===
           Math.round((next.threadTension || 0) * 100) &&
@@ -559,7 +570,7 @@
         } else {
           lastOutcome = sim.outcome;
           hudSyncAccum += rawDt;
-          if (hudSyncAccum >= 0.25 || events.length > 0) {
+          if (hudSyncAccum >= 0.08 || events.length > 0) {
             hudSyncAccum = 0;
             const nextHud = CS.buildHudSnapshot(sim);
             if (hudSnapshotChanged(appState.hud, nextHud)) {

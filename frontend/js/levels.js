@@ -424,6 +424,8 @@
       hitstopTimer: 0,
       shakeTrauma: 0,
       tensionWarningCooldown: 0,
+      castBufferTimer: 0,
+      camera: { x: 0, y: 0, zoom: 1 },
       shearCount: 0,
       repelCount: 0,
       cues: [],

@@ -298,10 +298,11 @@
 
         bobbin.x = Math.max(bobbin.minX, Math.min(bobbin.maxX, bobbin.x));
 
+        let targetAim = Math.PI / 2;
         if (intent.aimWorld) {
           const dx = intent.aimWorld.x - bobbin.x;
           const dy = Math.max(40, intent.aimWorld.y - bobbin.y);
-          bobbin.aimAngle = Math.atan2(dy, dx);
+          targetAim = Math.atan2(dy, dx);
         } else {
           let bestBlock = null;
           let bestScore = Infinity;
@@ -316,21 +317,30 @@
             }
           }
           if (bestBlock && bestScore < 220) {
-            bobbin.aimAngle = Math.atan2(
+            targetAim = Math.atan2(
               Math.max(60, bestBlock.y - bobbin.y),
               bestBlock.x - bobbin.x
             );
-          } else {
-            bobbin.aimAngle = Math.PI / 2;
           }
         }
+        bobbin.aimAngle += (targetAim - bobbin.aimAngle) * Math.min(1, dt * 16);
 
         if (intent.releaseJustPressed && bobbin.hookState === 'hooked') {
           bobbin.hookState = 'retracting';
           bobbin.hookedBlockId = null;
         }
 
-        if (intent.castJustPressed && bobbin.hookState === 'idle') {
+        if (intent.castJustPressed && bobbin.hookState !== 'idle') {
+          state.castBufferTimer = 0.14;
+        } else {
+          state.castBufferTimer = Math.max(0, (state.castBufferTimer || 0) - dt);
+        }
+
+        if (
+          (intent.castJustPressed || state.castBufferTimer > 0) &&
+          bobbin.hookState === 'idle'
+        ) {
+          state.castBufferTimer = 0;
           const speed = 780;
           bobbin.hookState = 'casting';
           bobbin.hookPos = { x: bobbin.x, y: bobbin.y + 18 };
@@ -347,6 +357,10 @@
         }
       } else {
         bobbin.vx *= Math.pow(0.001, dt);
+      }
+
+      if (bobbin.hookState === 'idle' && Math.abs(bobbin.vx) > 2) {
+        bobbin.wheelAngle += (bobbin.vx / 28) * dt;
       }
 
       const lane = state.lanes[bobbin.laneIndex];
@@ -701,6 +715,27 @@
       (isActivelyWinding ? state.windSpoolDrain : 0);
     state.spool = Math.max(0, state.spool - drainRate * dt);
 
+    // Smooth damped camera tracking around active bobbin & lane
+    if (!state.camera) {
+      state.camera = { x: 0, y: 0, zoom: 1 };
+    }
+    const activeLaneObj = state.lanes[state.activeLane] || state.lanes[0];
+    const laneMidY = activeLaneObj
+      ? (activeLaneObj.railY + activeLaneObj.crevasseBottomY) * 0.5
+      : 360;
+    const targetCamX = (activeBobbin.x - 640) * -0.045;
+    const targetCamY = (laneMidY - 360) * -0.04;
+    const targetZoom =
+      activeBobbin.hookState === 'hooked'
+        ? 1.016
+        : activeBobbin.hookState === 'casting'
+        ? 1.008
+        : 1.0;
+    const camBlend = 1 - Math.exp(-6.5 * dt);
+    state.camera.x += (targetCamX - state.camera.x) * camBlend;
+    state.camera.y += (targetCamY - state.camera.y) * camBlend;
+    state.camera.zoom += (targetZoom - state.camera.zoom) * camBlend;
+
     const result = evaluateOutcome(state);
     if (result.outcome !== 'none') {
       state.outcome = result.outcome;
@@ -793,6 +828,28 @@
       0
     );
     const threadTension = activeBobbin ? activeBobbin.threadTension : 0;
+    const tensionWarning = maxTension > SAFE_TENSION_LIMIT;
+    const spoolHealthPct = Math.max(
+      0,
+      Math.min(100, Math.round((state.spool / Math.max(1, state.maxSpool)) * 100))
+    );
+
+    let liveStatus = { code: 'ready', label: 'READY' };
+    if (tensionWarning) {
+      liveStatus = { code: 'overtension', label: 'OVER-TENSION' };
+    } else if (corniceWarning) {
+      liveStatus = { code: 'cornice', label: 'CORNICE ALERT' };
+    } else if (
+      activeBobbin &&
+      activeBobbin.hookState === 'hooked' &&
+      activeBobbin.threadTension > 0.65
+    ) {
+      liveStatus = { code: 'reeling', label: 'REELING' };
+    } else if (activeBobbin && activeBobbin.hookState === 'casting') {
+      liveStatus = { code: 'casting', label: 'CASTING' };
+    } else if (state.levelId === 1 && corniceGraceRemaining > 0) {
+      liveStatus = { code: 'calm', label: 'TUTORIAL CALM' };
+    }
 
     return {
       levelId: state.levelId,
@@ -819,7 +876,10 @@
       peakGustThreshold: computePeakGustThreshold(state.wind),
       threadTension,
       safeTensionLimit: SAFE_TENSION_LIMIT,
-      tensionWarning: maxTension > SAFE_TENSION_LIMIT,
+      tensionWarning,
+      spoolHealthPct,
+      hookState: activeBobbin ? activeBobbin.hookState : 'idle',
+      liveStatus,
       corniceWarning,
       corniceGraceRemaining,
       outcome: state.outcome,

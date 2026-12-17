@@ -455,12 +455,43 @@ input {
   inset-block: 0;
   left: 0;
   background: rgba(253, 230, 138, 0.45);
+  transition: width 0.35s ease-out;
 }
 
 .spool-fill {
   position: relative;
   height: 100%;
   background: #fbbf24;
+  transition: width 0.14s linear, background-color 0.2s ease;
+}
+
+.seams-track {
+  position: relative;
+  height: 0.25rem;
+  width: 100%;
+  min-width: 4.5rem;
+  border-radius: 9999px;
+  background: rgba(30, 41, 59, 0.9);
+  overflow: hidden;
+  margin-top: 0.25rem;
+}
+
+.seams-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #10b981, #34d399, #fde68a);
+  background-size: 200% 100%;
+  animation: progressShimmer 2.4s linear infinite;
+  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes progressShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
 }
 
 .spool-fill.is-low {
@@ -506,6 +537,72 @@ input {
   font-size: 0.875rem;
   font-weight: 700;
   color: #e2e8f0;
+}
+
+.hud-score-val {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #fcd34d;
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+.hud-score-val.is-bump {
+  transform: scale(1.14);
+  color: #6ee7b7;
+}
+
+.hud-live-status {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 0.1875rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: rgba(12, 74, 110, 0.45);
+  color: #bae6fd;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.hud-live-status.is-calm {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
+.hud-live-status.is-casting {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(125, 211, 252, 0.55);
+  color: #e0f2fe;
+}
+
+.hud-live-status.is-reeling {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(251, 191, 36, 0.6);
+  color: #fde68a;
+}
+
+.hud-live-status.is-cornice {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: rgba(251, 191, 36, 0.75);
+  color: #fef08a;
+  animation: statusPulse 0.7s ease-in-out infinite alternate;
+}
+
+.hud-live-status.is-overtension {
+  background: rgba(225, 29, 72, 0.34);
+  border-color: rgba(251, 113, 133, 0.85);
+  color: #ffe4e6;
+  animation: statusPulse 0.48s ease-in-out infinite alternate;
+}
+
+@keyframes statusPulse {
+  from {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .lane-switcher {

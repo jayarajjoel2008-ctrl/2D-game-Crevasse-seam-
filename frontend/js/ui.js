@@ -17,12 +17,15 @@
     const gameHud = document.getElementById('game-hud');
     const hudLevelKicker = document.getElementById('hud-level-kicker');
     const hudSeams = document.getElementById('hud-seams');
+    const seamsProgressFill = document.getElementById('seams-progress-fill');
     const hudSpool = document.getElementById('hud-spool');
     const spoolTrack = document.getElementById('spool-track');
     const spoolGhost = document.getElementById('spool-ghost');
     const spoolFill = document.getElementById('spool-fill');
+    const hudScore = document.getElementById('hud-score');
     const hudWind = document.getElementById('hud-wind');
     const hudTime = document.getElementById('hud-time');
+    const hudLiveStatus = document.getElementById('hud-live-status');
     const laneSwitcher = document.getElementById('lane-switcher');
     const windChartHost = document.getElementById('wind-gust-chart');
     const weatherRadarHost = document.getElementById('weather-radar-widget');
@@ -68,6 +71,8 @@
     let ghostWidth = 100;
     let ghostTimerId = 0;
     let lastSpoolPct = 100;
+    let lastRenderedScore = -1;
+    let scoreBumpTimer = 0;
 
     // Static listeners
     openGalleryBtn.addEventListener('click', () => handlers.onOpenGallery());
@@ -136,6 +141,58 @@
       () => handlers.onTouchMove('right', true),
       () => handlers.onTouchMove('right', false)
     );
+
+    // Smooth thumb sliding between Left and Right on the D-pad cluster
+    const dpadCluster = dpadLeft ? dpadLeft.parentElement : null;
+    if (dpadCluster) {
+      let slidingHorizontal = false;
+      dpadCluster.addEventListener('pointerdown', (e) => {
+        if (e.target === dpadLeft || e.target === dpadRight) {
+          slidingHorizontal = true;
+        }
+      });
+      dpadCluster.addEventListener('pointermove', (e) => {
+        if (!slidingHorizontal || !dpadLeft || !dpadRight) return;
+        const leftRect = dpadLeft.getBoundingClientRect();
+        const rightRect = dpadRight.getBoundingClientRect();
+        const inLeft =
+          e.clientX >= leftRect.left &&
+          e.clientX <= leftRect.right &&
+          e.clientY >= leftRect.top &&
+          e.clientY <= leftRect.bottom;
+        const inRight =
+          e.clientX >= rightRect.left &&
+          e.clientX <= rightRect.right &&
+          e.clientY >= rightRect.top &&
+          e.clientY <= rightRect.bottom;
+
+        if (inLeft && !dpadLeft.classList.contains('is-pressed')) {
+          dpadRight.classList.remove('is-pressed');
+          handlers.onTouchMove('right', false);
+          dpadLeft.classList.add('is-pressed');
+          handlers.onTouchMove('left', true);
+        } else if (inRight && !dpadRight.classList.contains('is-pressed')) {
+          dpadLeft.classList.remove('is-pressed');
+          handlers.onTouchMove('left', false);
+          dpadRight.classList.add('is-pressed');
+          handlers.onTouchMove('right', true);
+        }
+      });
+      const stopSlide = () => {
+        if (!slidingHorizontal) return;
+        slidingHorizontal = false;
+        if (dpadLeft && dpadLeft.classList.contains('is-pressed')) {
+          dpadLeft.classList.remove('is-pressed');
+          handlers.onTouchMove('left', false);
+        }
+        if (dpadRight && dpadRight.classList.contains('is-pressed')) {
+          dpadRight.classList.remove('is-pressed');
+          handlers.onTouchMove('right', false);
+        }
+      };
+      dpadCluster.addEventListener('pointerup', stopSlide);
+      dpadCluster.addEventListener('pointercancel', stopSlide);
+    }
     bindHoldButton(dpadUp, () => handlers.onTouchSwitchLane(-1));
     bindHoldButton(dpadDown, () => handlers.onTouchSwitchLane(1));
     bindHoldButton(
@@ -276,6 +333,13 @@
         ? `Daily ${hud.dailyDateKey || ''} · Seams`
         : `Level ${hud.levelId} · Seams`;
       hudSeams.textContent = `${hud.lockedCount} / ${hud.totalSlots}`;
+      if (seamsProgressFill) {
+        const seamsPct = Math.max(
+          0,
+          Math.min(100, (hud.lockedCount / Math.max(1, hud.totalSlots)) * 100)
+        );
+        seamsProgressFill.style.width = `${seamsPct}%`;
+      }
 
       const spoolPct = Math.max(
         0,
@@ -293,7 +357,11 @@
         }, 260);
       }
 
-      hudSpool.textContent = `${Math.round(hud.spool)}m`;
+      const healthPct =
+        typeof hud.spoolHealthPct === 'number'
+          ? hud.spoolHealthPct
+          : Math.round(spoolPct);
+      hudSpool.textContent = `${Math.round(hud.spool)}m · ${healthPct}%`;
       hudSpool.className = `font-mono-tabular spool-value ${
         lowSpool ? 'is-low' : ''
       } ${criticalSpool ? 'is-critical' : ''}`.trim();
@@ -306,10 +374,28 @@
         criticalSpool ? 'is-critical' : ''
       }`.trim();
 
+      if (hudScore) {
+        const scoreVal = typeof hud.score === 'number' ? hud.score : 0;
+        hudScore.textContent = String(scoreVal);
+        if (lastRenderedScore >= 0 && scoreVal > lastRenderedScore) {
+          hudScore.classList.add('is-bump');
+          window.clearTimeout(scoreBumpTimer);
+          scoreBumpTimer = window.setTimeout(() => {
+            hudScore.classList.remove('is-bump');
+          }, 240);
+        }
+        lastRenderedScore = scoreVal;
+      }
+
       const windAbs = Math.round(Math.abs(hud.windForce));
       const windDir = hud.windForce >= 0 ? '→' : '←';
       hudWind.textContent = `${windDir} ${windAbs} kt`;
       hudTime.textContent = `${hud.elapsed.toFixed(0)}s`;
+
+      if (hudLiveStatus && hud.liveStatus) {
+        hudLiveStatus.textContent = hud.liveStatus.label;
+        hudLiveStatus.className = `font-mono-tabular hud-live-status is-${hud.liveStatus.code}`;
+      }
 
       if (hud.laneCount > 1) {
         laneSwitcher.classList.remove('hidden');
