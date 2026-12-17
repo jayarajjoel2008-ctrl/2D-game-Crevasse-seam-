@@ -1209,6 +1209,22 @@
         ctx.strokeStyle = `rgba(251, 113, 133, ${0.55 + pulse * 0.45})`;
         ctx.lineWidth = 2.5 + pulse * 1.8;
         ctx.stroke();
+      } else if (bobbin.anchored) {
+        const ratio = Math.max(
+          0,
+          Math.min(1, (bobbin.anchorTimer || 0) / (CS.ANCHOR_DURATION || 4.0))
+        );
+        ctx.beginPath();
+        ctx.arc(0, 0, 29, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, 29, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 3;
+        ctx.stroke();
       } else {
         ctx.beginPath();
         ctx.arc(0, 0, 27, 0, Math.PI * 2);
@@ -1216,6 +1232,59 @@
         ctx.lineWidth = 2.5;
         ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    if (bobbin.anchored) {
+      ctx.save();
+      // Ice fissure & frosty grip marks where the spike bites into the ledge
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-29, 17);
+      ctx.lineTo(-22, 22);
+      ctx.moveTo(-23, 16);
+      ctx.lineTo(-16, 21);
+      ctx.stroke();
+
+      // Anchor tether cord from spool carriage to ice axe head
+      ctx.strokeStyle = '#FBBF24';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-20, -4);
+      ctx.quadraticCurveTo(-25, 2, -29, -11);
+      ctx.stroke();
+
+      // Ice axe shaft driven cleanly into glacier rail
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-31, -15);
+      ctx.lineTo(-23, 19);
+      ctx.stroke();
+
+      // Steel spike ferrule at rail contact
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-25, 12);
+      ctx.lineTo(-23, 21);
+      ctx.stroke();
+
+      // Forged steel pick & adze head
+      ctx.fillStyle = '#E2E8F0';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-40, -14);
+      ctx.lineTo(-21, -18);
+      ctx.lineTo(-15, -10);
+      ctx.lineTo(-22, -13);
+      ctx.lineTo(-37, -11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 

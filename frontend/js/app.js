@@ -69,6 +69,7 @@
     let targetBobbinX = null;
     let castJustPressed = false;
     let releaseJustPressed = false;
+    let anchorJustPressed = false;
     let switchLaneDelta = 0;
     let selectLaneIndex = null;
 
@@ -82,6 +83,7 @@
       touchWinding = false;
       castJustPressed = false;
       releaseJustPressed = false;
+      anchorJustPressed = false;
       switchLaneDelta = 0;
       selectLaneIndex = null;
       if (ui) ui.clearTouchVisuals();
@@ -214,6 +216,12 @@
         if (appState.phase !== 'playing') return;
         releaseJustPressed = true;
       },
+      onAnchorToggle() {
+        if (appState.phase !== 'playing') return;
+        CS.soundEngine.unlock();
+        anchorJustPressed = true;
+        targetBobbinX = null;
+      },
     });
 
     window.addEventListener(
@@ -300,6 +308,9 @@
       if (!e.repeat) {
         if (code === 'Space') {
           castJustPressed = true;
+        } else if (code === 'KeyE' || code === 'ShiftLeft' || code === 'ShiftRight') {
+          anchorJustPressed = true;
+          targetBobbinX = null;
         } else if (code === 'KeyX' || code === 'Backspace') {
           releaseJustPressed = true;
         } else if (code === 'KeyW' || code === 'ArrowUp') {
@@ -438,6 +449,10 @@
         (prevWin && prevWin.startOffset) === (nextWin && nextWin.startOffset) &&
         prev.activeLane === next.activeLane &&
         prev.hookState === next.hookState &&
+        prev.anchored === next.anchored &&
+        Math.ceil((prev.anchorTimer || 0) * 10) ===
+          Math.ceil((next.anchorTimer || 0) * 10) &&
+        prev.severeWind === next.severeWind &&
         (prev.liveStatus && prev.liveStatus.code) ===
           (next.liveStatus && next.liveStatus.code) &&
         prev.tensionWarning === next.tensionWarning &&
@@ -459,6 +474,7 @@
       winding: false,
       castJustPressed: false,
       releaseJustPressed: false,
+      anchorJustPressed: false,
       switchLaneDelta: 0,
       selectLaneIndex: null,
     };
@@ -500,11 +516,13 @@
           keysHeld.has('Space') || mouseDown || touchWinding;
         reusableIntent.castJustPressed = castJustPressed;
         reusableIntent.releaseJustPressed = releaseJustPressed;
+        reusableIntent.anchorJustPressed = anchorJustPressed;
         reusableIntent.switchLaneDelta = switchLaneDelta;
         reusableIntent.selectLaneIndex = selectLaneIndex;
 
         castJustPressed = false;
         releaseJustPressed = false;
+        anchorJustPressed = false;
         switchLaneDelta = 0;
         selectLaneIndex = null;
 
@@ -515,6 +533,7 @@
           if (s > 0) {
             reusableIntent.castJustPressed = false;
             reusableIntent.releaseJustPressed = false;
+            reusableIntent.anchorJustPressed = false;
             reusableIntent.switchLaneDelta = 0;
             reusableIntent.selectLaneIndex = null;
           }
@@ -573,6 +592,13 @@
           } else if (ev.type === 'corniceShear') {
             CS.soundEngine.playCorniceShear();
             particles.burst(ev.x, ev.y + 18, 12, 135, '#F8FAFC', 'snow');
+          } else if (ev.type === 'anchor') {
+            CS.soundEngine.playIceAxePlant();
+            particles.burst(ev.x - 22, ev.y + 16, 8, 120, '#BAE6FD', 'frost');
+            particles.burst(ev.x - 22, ev.y + 16, 5, 95, '#E0F2FE', 'crystal');
+          } else if (ev.type === 'unanchor') {
+            CS.soundEngine.playIceAxeRelease();
+            particles.burst(ev.x - 22, ev.y + 16, 4, 70, '#E2F1FA', 'snow');
           } else if (ev.type === 'shear') {
             CS.soundEngine.playShear();
             particles.burst(ev.x, ev.y, 16, 200, '#E0F2FE', 'thread');

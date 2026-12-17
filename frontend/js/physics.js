@@ -2,6 +2,18 @@
   const CS = (window.CrevasseSeam = window.CrevasseSeam || {});
 
   const SAFE_TENSION_LIMIT = 0.85;
+  const SEVERE_GUST_THRESHOLD = 22;
+  const ANCHOR_DURATION = 4.0;
+  const ANCHOR_ACTIVATION_COST = 3.0;
+  const ANCHOR_SPOOL_DRAIN = 2.2;
+  const ANCHOR_MIN_SPOOL_KEEP = 0.25;
+
+  function computeBobbinGustSlip(windForce) {
+    const absWind = Math.abs(windForce || 0);
+    if (absWind <= SEVERE_GUST_THRESHOLD) return 0;
+    const excess = absWind - SEVERE_GUST_THRESHOLD;
+    return Math.sign(windForce) * Math.min(185, excess * 4.2);
+  }
 
   function canPairPolarity(a, b) {
     return a !== b;
@@ -273,30 +285,97 @@
 
     const activeBobbin = state.bobbins[state.activeLane] || state.bobbins[0];
     const bobbinSpeed = 460;
+    const gustSlip = computeBobbinGustSlip(state.wind.currentForce);
 
     for (const bobbin of state.bobbins) {
       const isActive = bobbin.id === activeBobbin.id;
 
-      if (isActive) {
-        if (intent.moveX !== 0) {
-          bobbin.vx = intent.moveX * bobbinSpeed;
-          bobbin.x += bobbin.vx * dt;
-        } else if (intent.targetBobbinX !== null) {
-          const diff = intent.targetBobbinX - bobbin.x;
-          const maxStep = bobbinSpeed * 1.45 * dt;
-          if (Math.abs(diff) <= maxStep) {
-            bobbin.x = intent.targetBobbinX;
-            bobbin.vx = 0;
-          } else {
-            const dir = Math.sign(diff);
-            bobbin.x += dir * maxStep;
-            bobbin.vx = dir * bobbinSpeed;
-          }
+      if (isActive && intent.anchorJustPressed) {
+        if (bobbin.anchored) {
+          bobbin.anchored = false;
+          bobbin.anchorTimer = 0;
+          events.push({
+            type: 'unanchor',
+            x: bobbin.x,
+            y: bobbin.y,
+            laneIndex: bobbin.laneIndex,
+          });
+        } else if (state.spool > ANCHOR_ACTIVATION_COST + ANCHOR_MIN_SPOOL_KEEP) {
+          state.spool = Math.max(0, state.spool - ANCHOR_ACTIVATION_COST);
+          bobbin.anchored = true;
+          bobbin.anchorTimer = ANCHOR_DURATION;
+          bobbin.vx = 0;
+          state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.14);
+          addCue(
+            state,
+            bobbin.x,
+            bobbin.y - 34,
+            `AXE ANCHORED! -${ANCHOR_ACTIVATION_COST}m`,
+            '#38BDF8'
+          );
+          events.push({
+            type: 'anchor',
+            x: bobbin.x,
+            y: bobbin.y,
+            laneIndex: bobbin.laneIndex,
+          });
         } else {
-          bobbin.vx *= Math.pow(0.001, dt);
+          addCue(
+            state,
+            bobbin.x,
+            bobbin.y - 34,
+            'LOW SPOOL FOR AXE ANCHOR',
+            '#FB7185'
+          );
+          events.push({
+            type: 'anchorDenied',
+            x: bobbin.x,
+            y: bobbin.y,
+            laneIndex: bobbin.laneIndex,
+          });
         }
+      }
 
-        bobbin.x = Math.max(bobbin.minX, Math.min(bobbin.maxX, bobbin.x));
+      if (bobbin.anchored) {
+        bobbin.anchorTimer = Math.max(0, (bobbin.anchorTimer || 0) - dt);
+        bobbin.vx = 0;
+        if (bobbin.anchorTimer <= 0 || state.spool <= ANCHOR_MIN_SPOOL_KEEP) {
+          bobbin.anchored = false;
+          bobbin.anchorTimer = 0;
+          events.push({
+            type: 'unanchor',
+            x: bobbin.x,
+            y: bobbin.y,
+            laneIndex: bobbin.laneIndex,
+          });
+        }
+      }
+
+      if (isActive) {
+        if (!bobbin.anchored) {
+          if (intent.moveX !== 0) {
+            bobbin.vx = intent.moveX * bobbinSpeed + gustSlip * 0.45;
+            bobbin.x += bobbin.vx * dt;
+          } else if (intent.targetBobbinX !== null) {
+            const diff = intent.targetBobbinX - bobbin.x;
+            const maxStep = bobbinSpeed * 1.45 * dt;
+            if (Math.abs(diff) <= maxStep) {
+              bobbin.x = intent.targetBobbinX;
+              bobbin.vx = gustSlip * 0.3;
+              bobbin.x += gustSlip * 0.3 * dt;
+            } else {
+              const dir = Math.sign(diff);
+              bobbin.x += (dir * maxStep) + gustSlip * 0.3 * dt;
+              bobbin.vx = dir * bobbinSpeed + gustSlip * 0.3;
+            }
+          } else {
+            const damping = Math.pow(0.001, dt);
+            bobbin.vx = bobbin.vx * damping + gustSlip * (1 - damping);
+            bobbin.x += gustSlip * dt;
+          }
+
+          bobbin.x = Math.max(bobbin.minX, Math.min(bobbin.maxX, bobbin.x));
+        }
 
         let targetAim = Math.PI / 2;
         if (intent.aimWorld) {
@@ -355,8 +434,13 @@
             laneIndex: bobbin.laneIndex,
           });
         }
-      } else {
-        bobbin.vx *= Math.pow(0.001, dt);
+      } else if (!bobbin.anchored) {
+        const damping = Math.pow(0.001, dt);
+        bobbin.vx = bobbin.vx * damping + gustSlip * 0.75 * (1 - damping);
+        bobbin.x = Math.max(
+          bobbin.minX,
+          Math.min(bobbin.maxX, bobbin.x + gustSlip * 0.75 * dt)
+        );
       }
 
       if (bobbin.hookState === 'idle' && Math.abs(bobbin.vx) > 2) {
@@ -429,10 +513,9 @@
           bobbin.hookState = 'retracting';
           bobbin.hookedBlockId = null;
         } else {
-          const windLoad = Math.min(
-            0.28,
-            Math.abs(state.wind.currentForce) * 0.0055
-          );
+          const windLoad =
+            Math.min(0.28, Math.abs(state.wind.currentForce) * 0.0055) *
+            (bobbin.anchored ? 0.55 : 1);
           const inDanger = isThreadInCorniceDanger(bobbin, state.cornices);
           let targetTension;
 
@@ -710,9 +793,14 @@
       intent.winding &&
       (activeBobbin.hookState === 'hooked' ||
         activeBobbin.hookState === 'casting');
+    let anchoredCount = 0;
+    for (let i = 0; i < state.bobbins.length; i++) {
+      if (state.bobbins[i].anchored) anchoredCount++;
+    }
     const drainRate =
       state.passiveSpoolDrain +
-      (isActivelyWinding ? state.windSpoolDrain : 0);
+      (isActivelyWinding ? state.windSpoolDrain : 0) +
+      anchoredCount * ANCHOR_SPOOL_DRAIN;
     state.spool = Math.max(0, state.spool - drainRate * dt);
 
     // Smooth damped camera tracking around active bobbin & lane
@@ -839,6 +927,8 @@
       liveStatus = { code: 'overtension', label: 'OVER-TENSION' };
     } else if (corniceWarning) {
       liveStatus = { code: 'cornice', label: 'CORNICE ALERT' };
+    } else if (activeBobbin && activeBobbin.anchored) {
+      liveStatus = { code: 'anchored', label: 'ANCHORED' };
     } else if (
       activeBobbin &&
       activeBobbin.hookState === 'hooked' &&
@@ -879,6 +969,10 @@
       tensionWarning,
       spoolHealthPct,
       hookState: activeBobbin ? activeBobbin.hookState : 'idle',
+      anchored: Boolean(activeBobbin && activeBobbin.anchored),
+      anchorTimer: activeBobbin ? activeBobbin.anchorTimer || 0 : 0,
+      anchorMaxDuration: ANCHOR_DURATION,
+      severeWind: Math.abs(state.wind.currentForce || 0) > SEVERE_GUST_THRESHOLD,
       liveStatus,
       corniceWarning,
       corniceGraceRemaining,
@@ -891,6 +985,11 @@
   }
 
   CS.SAFE_TENSION_LIMIT = SAFE_TENSION_LIMIT;
+  CS.SEVERE_GUST_THRESHOLD = SEVERE_GUST_THRESHOLD;
+  CS.ANCHOR_DURATION = ANCHOR_DURATION;
+  CS.ANCHOR_ACTIVATION_COST = ANCHOR_ACTIVATION_COST;
+  CS.ANCHOR_SPOOL_DRAIN = ANCHOR_SPOOL_DRAIN;
+  CS.computeBobbinGustSlip = computeBobbinGustSlip;
   CS.canPairPolarity = canPairPolarity;
   CS.computeWindForce = computeWindForce;
   CS.computeWindFromState = computeWindFromState;

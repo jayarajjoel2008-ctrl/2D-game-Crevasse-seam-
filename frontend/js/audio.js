@@ -597,6 +597,16 @@
       this.tone(293.66, 220, 0.24, 'triangle', 0.09, 0);
       this.tone(220, 146.83, 0.36, 'sine', 0.09, 0.16);
     }
+
+    playIceAxePlant() {
+      this.crack(2350, 0.065, 0.085, 0);
+      this.rumble(125, 48, 0.16, 0.1, 0);
+      this.tone(860, 1240, 0.065, 'triangle', 0.06, 0.01);
+    }
+
+    playIceAxeRelease() {
+      this.tone(620, 390, 0.07, 'triangle', 0.05, 0);
+    }
   }
 
   CS.computeWindAudioParams = computeWindAudioParams;

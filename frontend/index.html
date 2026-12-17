@@ -227,6 +227,17 @@
 
             <div class="hud-utility-buttons">
               <button
+                id="anchor-btn"
+                type="button"
+                tabindex="-1"
+                aria-pressed="false"
+                aria-label="Toggle emergency ice axe anchor (E or Shift)"
+                title="Ice Axe Anchor (-3m spool) [E / Shift]"
+                class="hud-anchor-btn font-mono-tabular"
+              >
+                Axe [E]
+              </button>
+              <button
                 id="mute-btn"
                 type="button"
                 tabindex="-1"
@@ -354,6 +365,16 @@
           </div>
 
           <div class="touch-actions" role="group" aria-label="Shuttle actions">
+            <button
+              id="touch-anchor-btn"
+              type="button"
+              tabindex="-1"
+              aria-pressed="false"
+              aria-label="Toggle emergency ice axe anchor"
+              class="touch-action-btn touch-anchor-btn"
+            >
+              Axe
+            </button>
             <button
               id="touch-release-btn"
               type="button"

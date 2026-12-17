@@ -390,6 +390,10 @@
 
   function createSimulationFromConfig(template) {
     const clone = structuredClone(template);
+    clone.bobbins.forEach((b) => {
+      b.anchored = Boolean(b.anchored);
+      b.anchorTimer = b.anchorTimer || 0;
+    });
     return {
       levelId: clone.id,
       levelName: clone.name,

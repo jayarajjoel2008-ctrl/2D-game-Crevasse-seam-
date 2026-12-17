@@ -29,6 +29,7 @@
     const laneSwitcher = document.getElementById('lane-switcher');
     const windChartHost = document.getElementById('wind-gust-chart');
     const weatherRadarHost = document.getElementById('weather-radar-widget');
+    const anchorBtn = document.getElementById('anchor-btn');
     const muteBtn = document.getElementById('mute-btn');
     const muteIconSvg = document.getElementById('mute-icon-svg');
     const restartBtn = document.getElementById('restart-btn');
@@ -44,6 +45,7 @@
     const dpadRight = document.getElementById('dpad-right');
     const touchCastBtn = document.getElementById('touch-cast-btn');
     const touchReleaseBtn = document.getElementById('touch-release-btn');
+    const touchAnchorBtn = document.getElementById('touch-anchor-btn');
 
     const statusModal = document.getElementById('status-modal');
     const modalKicker = document.getElementById('modal-kicker');
@@ -99,6 +101,12 @@
       handlers.onChangeCallsign(e.target.value)
     );
 
+    if (anchorBtn) {
+      anchorBtn.addEventListener('click', () => {
+        anchorBtn.blur();
+        handlers.onAnchorToggle();
+      });
+    }
     muteBtn.addEventListener('click', () => {
       muteBtn.blur();
       handlers.onToggleMute();
@@ -206,6 +214,7 @@
       () => handlers.onTouchCastEnd()
     );
     bindHoldButton(touchReleaseBtn, () => handlers.onTouchRelease());
+    bindHoldButton(touchAnchorBtn, () => handlers.onAnchorToggle());
 
     function clearTouchVisuals() {
       for (const el of [
@@ -215,6 +224,7 @@
         dpadRight,
         touchCastBtn,
         touchReleaseBtn,
+        touchAnchorBtn,
       ]) {
         if (el) el.classList.remove('is-pressed');
       }
@@ -404,6 +414,24 @@
         hudLiveStatus.className = `font-mono-tabular hud-live-status is-${hud.liveStatus.code}`;
       }
 
+      if (anchorBtn) {
+        anchorBtn.classList.toggle('is-anchored', Boolean(hud.anchored));
+        anchorBtn.setAttribute('aria-pressed', hud.anchored ? 'true' : 'false');
+        anchorBtn.textContent = hud.anchored
+          ? `Axe ${(hud.anchorTimer || 0).toFixed(1)}s`
+          : 'Axe [E]';
+      }
+      if (touchAnchorBtn) {
+        touchAnchorBtn.classList.toggle('is-anchored', Boolean(hud.anchored));
+        touchAnchorBtn.setAttribute(
+          'aria-pressed',
+          hud.anchored ? 'true' : 'false'
+        );
+        touchAnchorBtn.textContent = hud.anchored
+          ? `${(hud.anchorTimer || 0).toFixed(1)}s`
+          : 'Axe';
+      }
+
       if (hud.laneCount > 1) {
         laneSwitcher.classList.remove('hidden');
         const labelsKey = hud.laneLabels.join('|');
@@ -478,9 +506,16 @@
         }
       }
 
-      if (hud.corniceWarning) {
+      if (hud.anchored) {
+        hudGuidance.textContent = `Ice Axe anchored (${(hud.anchorTimer || 0).toFixed(
+          1
+        )}s) · Holding position against gusts (-2.2m/s spool) · Press E / Shift to release`;
+      } else if (hud.corniceWarning) {
         hudGuidance.textContent =
           'Snow cornice shearing — avoid slicing active threads!';
+      } else if (hud.severeWind) {
+        hudGuidance.textContent =
+          'Severe wind gusts pushing bobbins — press E or Shift to plant Ice Axe anchor (-3m spool)';
       } else if (hud.levelId === 1 && hud.corniceGraceRemaining > 0) {
         hudGuidance.textContent = `Tutorial calm (${Math.ceil(
           hud.corniceGraceRemaining
