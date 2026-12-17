@@ -1,41 +1,27 @@
 # Crevasse Seam
 
-Wind-driven alpine physics puzzle built with React, TypeScript, Tailwind CSS, HTML5 Canvas, Recharts, and Express.
+Wind-driven alpine physics puzzle built strictly with **HTML**, **CSS**, and **vanilla JavaScript** (HTML5 Canvas + Web Audio API + inline SVG telemetry).
 
 ## Project Structure
 
 ```text
 crevasse-seam/
-├── frontend/
-│   ├── index.html
-│   └── src/
-│       ├── App.tsx
-│       ├── main.tsx
-│       ├── index.css
-│       ├── components/
-│       └── game/
-├── backend/
-│   ├── server/
-│   ├── routes/
-│   ├── controllers/
-│   ├── models/
-│   └── database/
-├── package.json
-├── tsconfig.json
-├── vite.config.ts
+├── index.html
+├── css/
+│   └── styles.css
+├── js/
+│   ├── levels.js
+│   ├── physics.js
+│   ├── dailyChallenge.js
+│   ├── dailyLeaderboard.js
+│   ├── windChart.js
+│   ├── audio.js
+│   ├── renderer.js
+│   ├── ui.js
+│   └── app.js
 └── README.md
 ```
 
 ## Run Locally
 
-**Prerequisites:** Node.js
-
-1. Install dependencies:
-   `npm install --legacy-peer-deps`
-2. Set `GEMINI_API_KEY` in `.env.local` if using Gemini API features
-3. Run the frontend dev server:
-   `npm run dev`
-4. Run the backend server (serves `/api/health` and `dist/` in production):
-   `npm run dev:backend`
-5. Build for production:
-   `npm run build`
+Open `index.html` directly in any modern browser, or serve the folder with any static HTTP server (e.g., `python -m http.server 3000`).

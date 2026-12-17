@@ -1,0 +1,437 @@
+(() => {
+  const CS = (window.CrevasseSeam = window.CrevasseSeam || {});
+
+  function createUiController(handlers) {
+    const titleOverlay = document.getElementById('title-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const levelGrid = document.getElementById('level-grid');
+    const dailyCard = document.getElementById('daily-card');
+    const dailySeedPill = document.getElementById('daily-seed-pill');
+    const dailyStats = document.getElementById('daily-stats');
+    const dailyName = document.getElementById('daily-name');
+    const callsignLabel = document.getElementById('callsign-label');
+    const callsignInput = document.getElementById('callsign-input');
+    const dailyTopRuns = document.getElementById('daily-top-runs');
+
+    const gameHud = document.getElementById('game-hud');
+    const hudLevelKicker = document.getElementById('hud-level-kicker');
+    const hudSeams = document.getElementById('hud-seams');
+    const hudSpool = document.getElementById('hud-spool');
+    const spoolGhost = document.getElementById('spool-ghost');
+    const spoolFill = document.getElementById('spool-fill');
+    const hudWind = document.getElementById('hud-wind');
+    const hudTime = document.getElementById('hud-time');
+    const laneSwitcher = document.getElementById('lane-switcher');
+    const windChartHost = document.getElementById('wind-gust-chart');
+    const muteBtn = document.getElementById('mute-btn');
+    const muteIconSvg = document.getElementById('mute-icon-svg');
+    const restartBtn = document.getElementById('restart-btn');
+    const pauseBtn = document.getElementById('pause-btn');
+    const hudGuidance = document.getElementById('hud-guidance');
+
+    const statusModal = document.getElementById('status-modal');
+    const modalKicker = document.getElementById('modal-kicker');
+    const modalSeedPill = document.getElementById('modal-seed-pill');
+    const modalTitle = document.getElementById('modal-title');
+    const modalSubtitle = document.getElementById('modal-subtitle');
+    const modalDailyBanner = document.getElementById('modal-daily-banner');
+    const modalDailyScore = document.getElementById('modal-daily-score');
+    const modalNewBest = document.getElementById('modal-new-best');
+    const modalRank = document.getElementById('modal-rank');
+    const modalSeams = document.getElementById('modal-seams');
+    const modalMidLabel = document.getElementById('modal-mid-label');
+    const modalMidVal = document.getElementById('modal-mid-val');
+    const modalTime = document.getElementById('modal-time');
+    const modalLeaderboard = document.getElementById('modal-leaderboard');
+    const modalLeaderboardTitle = document.getElementById('modal-leaderboard-title');
+    const modalLeaderboardList = document.getElementById('modal-leaderboard-list');
+    const modalActions = document.getElementById('modal-actions');
+
+    const windChart = CS.createWindGustChart(windChartHost);
+
+    let ghostWidth = 100;
+    let ghostTimerId = 0;
+    let lastSpoolPct = 100;
+
+    // Static listeners
+    startBtn.addEventListener('click', () => handlers.onStart());
+
+    dailyCard.addEventListener('click', () =>
+      handlers.onSelectLevel(CS.DAILY_CHALLENGE_LEVEL_ID)
+    );
+    dailyCard.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handlers.onSelectLevel(CS.DAILY_CHALLENGE_LEVEL_ID);
+      }
+    });
+
+    callsignLabel.addEventListener('click', (e) => e.stopPropagation());
+    callsignInput.addEventListener('click', (e) => e.stopPropagation());
+    callsignInput.addEventListener('input', (e) =>
+      handlers.onChangeCallsign(e.target.value)
+    );
+
+    muteBtn.addEventListener('click', () => {
+      muteBtn.blur();
+      handlers.onToggleMute();
+    });
+    restartBtn.addEventListener('click', () => {
+      restartBtn.blur();
+      handlers.onRestart();
+    });
+    pauseBtn.addEventListener('click', () => {
+      pauseBtn.blur();
+      handlers.onPause();
+    });
+
+    function renderMuteIcon(muted) {
+      muteBtn.setAttribute(
+        'aria-label',
+        muted ? 'Unmute audio (M)' : 'Mute audio (M)'
+      );
+      muteBtn.setAttribute('title', muted ? 'Unmute [M]' : 'Mute [M]');
+      muteIconSvg.innerHTML = muted
+        ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.2"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>'
+        : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.2"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>';
+    }
+
+    function renderTitle({
+      selectedLevel,
+      bestTimes,
+      dailyConfig,
+      dailyBestScore,
+      dailyBestTime,
+      dailyLeaderboard,
+      callsign,
+    }) {
+      const isDaily = selectedLevel === CS.DAILY_CHALLENGE_LEVEL_ID;
+      startBtn.textContent = isDaily
+        ? 'Start Daily Run'
+        : `Start Level ${selectedLevel}`;
+
+      levelGrid.innerHTML = '';
+      for (const lvl of CS.LEVELS) {
+        const active = selectedLevel === lvl.id;
+        const best = bestTimes[lvl.id];
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `level-option ${active ? 'is-active' : ''}`;
+        btn.addEventListener('click', () => handlers.onSelectLevel(lvl.id));
+
+        const top = document.createElement('div');
+        top.className = 'level-option-top';
+
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'font-display level-option-title';
+        titleSpan.textContent = `Level ${lvl.id}`;
+        top.appendChild(titleSpan);
+
+        if (best !== undefined) {
+          const bestSpan = document.createElement('span');
+          bestSpan.className = 'font-mono-tabular level-option-best';
+          bestSpan.textContent = `Best ${best.toFixed(1)}s`;
+          top.appendChild(bestSpan);
+        }
+
+        const nameDiv = document.createElement('div');
+        nameDiv.className = 'level-option-name';
+        nameDiv.textContent = lvl.name;
+
+        btn.appendChild(top);
+        btn.appendChild(nameDiv);
+        levelGrid.appendChild(btn);
+      }
+
+      dailyCard.className = `daily-card ${isDaily ? 'is-active' : ''}`;
+      dailySeedPill.textContent = `${dailyConfig.dailyDateKey} · ${dailyConfig.dailySeedCode}`;
+      dailyName.textContent = dailyConfig.name;
+
+      if (callsignInput.value !== callsign) {
+        callsignInput.value = callsign;
+      }
+
+      dailyStats.innerHTML = '';
+      if (dailyBestScore > 0) {
+        const highEl = document.createElement('span');
+        highEl.className = 'daily-high';
+        highEl.textContent = `High ${dailyBestScore} pts`;
+        dailyStats.appendChild(highEl);
+
+        if (dailyBestTime > 0) {
+          const timeEl = document.createElement('span');
+          timeEl.className = 'daily-time';
+          timeEl.textContent = `${dailyBestTime.toFixed(1)}s`;
+          dailyStats.appendChild(timeEl);
+        }
+      } else {
+        const unclaimed = document.createElement('span');
+        unclaimed.className = 'daily-unclaimed';
+        unclaimed.textContent = 'Unclaimed today';
+        dailyStats.appendChild(unclaimed);
+      }
+
+      if (dailyLeaderboard.length > 0) {
+        dailyTopRuns.classList.remove('hidden');
+        dailyTopRuns.innerHTML = '';
+
+        const label = document.createElement('span');
+        label.className = 'daily-top-label';
+        label.textContent = 'Top Runs:';
+        dailyTopRuns.appendChild(label);
+
+        dailyLeaderboard.slice(0, 3).forEach((entry, idx) => {
+          const item = document.createElement('span');
+          item.className = 'font-mono-tabular daily-top-entry';
+          item.textContent = `#${idx + 1} ${entry.playerName} `;
+
+          const scoreSpan = document.createElement('span');
+          scoreSpan.className = 'daily-top-score';
+          scoreSpan.textContent = String(entry.score);
+          item.appendChild(scoreSpan);
+
+          dailyTopRuns.appendChild(item);
+        });
+      } else {
+        dailyTopRuns.classList.add('hidden');
+      }
+    }
+
+    function renderHud(hud, muted) {
+      hudLevelKicker.textContent = hud.isDailyChallenge
+        ? `Daily ${hud.dailyDateKey || ''} · Seams`
+        : `Level ${hud.levelId} · Seams`;
+      hudSeams.textContent = `${hud.lockedCount} / ${hud.totalSlots}`;
+
+      const spoolPct = Math.max(
+        0,
+        Math.min(100, (hud.spool / Math.max(1, hud.maxSpool)) * 100)
+      );
+      const lowSpool = spoolPct <= 25;
+
+      if (spoolPct !== lastSpoolPct) {
+        lastSpoolPct = spoolPct;
+        window.clearTimeout(ghostTimerId);
+        ghostTimerId = window.setTimeout(() => {
+          ghostWidth = spoolPct;
+          spoolGhost.style.width = `${Math.max(spoolPct, ghostWidth)}%`;
+        }, 260);
+      }
+
+      hudSpool.textContent = `${Math.round(hud.spool)}m`;
+      hudSpool.className = `font-mono-tabular spool-value ${
+        lowSpool ? 'is-low' : ''
+      }`;
+      spoolGhost.style.width = `${Math.max(spoolPct, ghostWidth)}%`;
+      spoolFill.style.width = `${spoolPct}%`;
+      spoolFill.className = `spool-fill ${lowSpool ? 'is-low' : ''}`;
+
+      const windAbs = Math.round(Math.abs(hud.windForce));
+      const windDir = hud.windForce >= 0 ? '→' : '←';
+      hudWind.textContent = `${windDir} ${windAbs} kt`;
+      hudTime.textContent = `${hud.elapsed.toFixed(0)}s`;
+
+      if (hud.laneCount > 1) {
+        laneSwitcher.classList.remove('hidden');
+        laneSwitcher.innerHTML = '';
+        hud.laneLabels.forEach((label, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.tabIndex = -1;
+          btn.className = `lane-btn ${
+            hud.activeLane === idx ? 'is-active' : ''
+          }`;
+          btn.textContent = `[${idx + 1}] ${label}`;
+          btn.addEventListener('click', (e) => {
+            e.currentTarget.blur();
+            handlers.onSelectLane(idx);
+          });
+          laneSwitcher.appendChild(btn);
+        });
+      } else {
+        laneSwitcher.classList.add('hidden');
+      }
+
+      windChart.update(hud);
+      renderMuteIcon(muted);
+
+      if (hud.corniceWarning) {
+        hudGuidance.textContent =
+          'Snow cornice shearing — avoid slicing active threads!';
+      } else if (hud.levelId === 1 && hud.corniceGraceRemaining > 0) {
+        hudGuidance.textContent = `Tutorial calm (${Math.ceil(
+          hud.corniceGraceRemaining
+        )}s) · Align bobbin & hold Space or Click to wind + into − (and − into +)`;
+      } else if (hud.laneCount > 1) {
+        hudGuidance.textContent =
+          'Click a lane or press W / S to switch bobbins · Pair + with − in all 4 seam slots';
+      } else {
+        hudGuidance.textContent =
+          'Align bobbin with floating block · Hold Space or Click to reel into opposite polarity slot';
+      }
+    }
+
+    function createModalBtn(label, className, onClick, isStart = false) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `modal-btn ${className}`;
+      btn.textContent = label;
+      if (isStart) btn.dataset.start = 'true';
+      btn.addEventListener('click', onClick);
+      return btn;
+    }
+
+    function renderModal({
+      phase,
+      hud,
+      hasNextLevel,
+      isNewDailyBest,
+      dailyRank,
+      dailyLeaderboard,
+    }) {
+      if (phase !== 'paused' && phase !== 'gameover') {
+        statusModal.classList.add('hidden');
+        return;
+      }
+
+      statusModal.classList.remove('hidden');
+      const isVictory = phase === 'gameover' && hud.outcome === 'victory';
+      const isDefeat = phase === 'gameover' && hud.outcome === 'defeat';
+
+      modalKicker.textContent = hud.isDailyChallenge
+        ? `Daily ${hud.dailyDateKey || ''} · ${hud.levelName}`
+        : `Level ${hud.levelId} · ${hud.levelName}`;
+
+      if (hud.isDailyChallenge && hud.dailySeedCode) {
+        modalSeedPill.textContent = hud.dailySeedCode;
+        modalSeedPill.classList.remove('hidden');
+      } else {
+        modalSeedPill.classList.add('hidden');
+      }
+
+      modalTitle.textContent =
+        phase === 'paused'
+          ? 'Expedition Paused'
+          : isVictory
+          ? 'Icefield Bridged'
+          : 'Spools Emptied';
+
+      modalSubtitle.textContent =
+        phase === 'paused'
+          ? 'Thread tension held steady. Resume whenever ready.'
+          : hud.outcomeReason;
+
+      if (hud.isDailyChallenge && phase === 'gameover') {
+        modalDailyBanner.classList.remove('hidden');
+        modalDailyScore.textContent = `${hud.score} pts`;
+        modalNewBest.classList.toggle('hidden', !(isNewDailyBest && isVictory));
+        if (dailyRank !== null && isVictory) {
+          modalRank.textContent = `Board Rank #${dailyRank}`;
+          modalRank.classList.remove('hidden');
+        } else {
+          modalRank.classList.add('hidden');
+        }
+      } else {
+        modalDailyBanner.classList.add('hidden');
+      }
+
+      modalSeams.textContent = `${hud.lockedCount}/${hud.totalSlots}`;
+      modalMidLabel.textContent = isDefeat ? 'Shears' : 'Spool Left';
+      modalMidVal.textContent = isDefeat
+        ? String(hud.shearCount)
+        : `${Math.round(hud.spool)}m`;
+      modalMidVal.className = `font-mono-tabular modal-metric-val ${
+        isVictory ? 'is-victory' : 'is-amber'
+      }`;
+      modalTime.textContent = `${hud.elapsed.toFixed(1)}s`;
+
+      if (
+        hud.isDailyChallenge &&
+        phase === 'gameover' &&
+        dailyLeaderboard.length > 0
+      ) {
+        modalLeaderboard.classList.remove('hidden');
+        modalLeaderboardTitle.textContent = `Daily High Scores (${hud.dailyDateKey})`;
+        modalLeaderboardList.innerHTML = '';
+
+        dailyLeaderboard.slice(0, 4).forEach((entry, idx) => {
+          const row = document.createElement('div');
+          row.className = 'font-mono-tabular modal-leaderboard-row';
+
+          const name = document.createElement('span');
+          name.className = 'modal-leaderboard-name';
+          name.textContent = `#${idx + 1} ${entry.playerName}`;
+
+          const score = document.createElement('span');
+          score.className = 'modal-leaderboard-score';
+          score.textContent = `${entry.score} pts · ${entry.elapsed.toFixed(
+            1
+          )}s`;
+
+          row.appendChild(name);
+          row.appendChild(score);
+          modalLeaderboardList.appendChild(row);
+        });
+      } else {
+        modalLeaderboard.classList.add('hidden');
+      }
+
+      modalActions.innerHTML = '';
+      if (phase === 'paused') {
+        modalActions.appendChild(
+          createModalBtn('Resume', 'modal-btn-primary', handlers.onResume)
+        );
+      }
+      if (isVictory && hasNextLevel) {
+        modalActions.appendChild(
+          createModalBtn(
+            'Next Level',
+            'modal-btn-emerald',
+            handlers.onNextLevel,
+            true
+          )
+        );
+      }
+      if (isDefeat || (isVictory && !hasNextLevel)) {
+        modalActions.appendChild(
+          createModalBtn(
+            isVictory ? 'Play Again' : 'Try Again',
+            'modal-btn-primary',
+            handlers.onRestart,
+            true
+          )
+        );
+      }
+      if (phase === 'paused' || (isVictory && hasNextLevel)) {
+        modalActions.appendChild(
+          createModalBtn('Restart', 'modal-btn-secondary', handlers.onRestart)
+        );
+      }
+      modalActions.appendChild(
+        createModalBtn('Title', 'modal-btn-ghost', handlers.onBackToTitle)
+      );
+    }
+
+    function sync(state) {
+      const { phase } = state;
+      document.body.dataset.state = phase;
+
+      if (phase === 'title') {
+        titleOverlay.classList.remove('hidden');
+        gameHud.classList.add('hidden');
+        renderTitle(state);
+      } else {
+        titleOverlay.classList.add('hidden');
+        gameHud.classList.remove('hidden');
+        renderHud(state.hud, state.muted);
+      }
+
+      renderModal(state);
+    }
+
+    return { sync };
+  }
+
+  CS.createUiController = createUiController;
+})();

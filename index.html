@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Crevasse Seam</title>
+    <meta
+      name="description"
+      content="Wind-driven alpine physics puzzle: wind tensioned thread around crevasse-bridge bobbins and pair opposite polarity blocks before spools empty."
+    />
+    <meta property="og:title" content="Crevasse Seam" />
+    <meta
+      property="og:description"
+      content="Wind-driven alpine physics puzzle: wind tensioned thread around crevasse-bridge bobbins and pair opposite polarity blocks before spools empty."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body data-state="title">
+    <main class="app-shell">
+      <!-- Isolated Canvas Mount -->
+      <div id="canvas-mount" class="canvas-mount">
+        <canvas
+          id="game-canvas"
+          data-testid="game-canvas"
+          tabindex="0"
+          class="game-canvas"
+        ></canvas>
+      </div>
+
+      <!-- Title Overlay -->
+      <section id="title-overlay" class="title-overlay">
+        <div class="title-card">
+          <div class="title-header">
+            <div class="title-lockup">
+              <svg viewBox="0 0 64 64" class="title-crest" aria-hidden="true">
+                <rect
+                  x="4"
+                  y="4"
+                  width="56"
+                  height="56"
+                  rx="14"
+                  fill="#102538"
+                  stroke="#38BDF8"
+                  stroke-opacity="0.45"
+                  stroke-width="2"
+                />
+                <path
+                  d="M16 44 L32 22 L48 44 M16 22 L32 44 L48 22"
+                  fill="none"
+                  stroke="#FCD34D"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="11"
+                  fill="#D99B38"
+                  stroke="#FEF3C7"
+                  stroke-width="2"
+                />
+                <circle cx="32" cy="32" r="3.5" fill="#0B1722" />
+                <circle cx="15" cy="32" r="5" fill="#EA6A3B" />
+                <circle cx="49" cy="32" r="5" fill="#22A7E8" />
+              </svg>
+              <div>
+                <h1 class="font-display title-heading">Crevasse Seam</h1>
+                <p class="title-subtitle">
+                  Wind tensioned thread &amp; pair opposite polarities (+ / −) before spools empty
+                </p>
+              </div>
+            </div>
+
+            <button
+              id="start-btn"
+              type="button"
+              data-start="true"
+              class="primary-start-btn"
+            >
+              Start Level 1
+            </button>
+          </div>
+
+          <div id="level-grid" class="level-grid"></div>
+
+          <div
+            id="daily-card"
+            role="button"
+            tabindex="0"
+            data-daily="true"
+            class="daily-card"
+          >
+            <div class="daily-card-top">
+              <div class="daily-card-badges">
+                <span class="font-display daily-card-title">Daily Challenge</span>
+                <span id="daily-seed-pill" class="font-mono-tabular daily-seed-pill"></span>
+              </div>
+              <div id="daily-stats" class="font-mono-tabular daily-stats"></div>
+            </div>
+
+            <div class="daily-card-body">
+              <div class="daily-desc">
+                <span id="daily-name" class="daily-desc-name"></span>
+                <span> · Randomized wind gusts &amp; seeded dual-lane icefield</span>
+              </div>
+
+              <label id="callsign-label" class="callsign-label">
+                <span>Callsign</span>
+                <input
+                  id="callsign-input"
+                  type="text"
+                  maxlength="24"
+                  placeholder="Alpine Climber"
+                  class="callsign-input"
+                />
+              </label>
+            </div>
+
+            <div id="daily-top-runs" class="daily-top-runs hidden"></div>
+          </div>
+        </div>
+
+        <div class="title-controls-hint hud-text-stroke">
+          A / D or Mouse Align Bobbin · Space or Click Cast &amp; Wind · W / S Switch Lane · R Restart · P Pause
+        </div>
+      </section>
+
+      <!-- Gameplay HUD Overlay -->
+      <section id="game-hud" class="game-hud hidden">
+        <div class="hud-top-row">
+          <div class="hud-telemetry">
+            <div>
+              <div id="hud-level-kicker" class="hud-kicker">Level 1 · Seams</div>
+              <div
+                id="hud-seams"
+                class="font-mono-tabular hud-seams-value"
+                data-testid="hud-seams"
+              >
+                0 / 2
+              </div>
+            </div>
+
+            <div class="hud-divider-sm"></div>
+
+            <div class="spool-block">
+              <div class="spool-header">
+                <span class="hud-kicker">Spool</span>
+                <span
+                  id="hud-spool"
+                  class="font-mono-tabular spool-value"
+                  data-testid="hud-spool"
+                >
+                  100m
+                </span>
+              </div>
+              <div class="spool-track">
+                <div id="spool-ghost" class="spool-ghost" style="width: 100%"></div>
+                <div id="spool-fill" class="spool-fill" style="width: 100%"></div>
+              </div>
+            </div>
+
+            <div class="hud-divider-md"></div>
+
+            <div class="hud-wind-time">
+              <div>
+                <div class="hud-kicker">Wind</div>
+                <div id="hud-wind" class="font-mono-tabular hud-wind-val">→ 16 kt</div>
+              </div>
+              <div>
+                <div class="hud-kicker">Time</div>
+                <div id="hud-time" class="font-mono-tabular hud-time-val">0s</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="lane-switcher" class="lane-switcher hidden"></div>
+
+          <div class="hud-right-dock">
+            <section
+              id="wind-gust-chart"
+              aria-label="Real-time wind velocity and gust history"
+              data-testid="wind-gust-chart"
+              class="wind-chart-card"
+            ></section>
+
+            <div class="hud-utility-buttons">
+              <button
+                id="mute-btn"
+                type="button"
+                tabindex="-1"
+                aria-label="Mute audio (M)"
+                title="Mute [M]"
+                class="hud-icon-btn"
+              >
+                <svg
+                  id="mute-icon-svg"
+                  viewBox="0 0 24 24"
+                  class="hud-icon-svg"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ></svg>
+              </button>
+
+              <button
+                id="restart-btn"
+                type="button"
+                tabindex="-1"
+                aria-label="Restart level (R)"
+                title="Restart [R]"
+                class="hud-icon-btn"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  class="hud-icon-svg"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+              </button>
+
+              <button
+                id="pause-btn"
+                type="button"
+                tabindex="-1"
+                aria-label="Pause game (P)"
+                title="Pause [P]"
+                class="hud-icon-btn"
+              >
+                <svg viewBox="0 0 24 24" class="hud-icon-svg" fill="currentColor">
+                  <rect x="6" y="4" width="4" height="16" rx="1" />
+                  <rect x="14" y="4" width="4" height="16" rx="1" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="hud-guidance" class="hud-guidance hud-text-stroke"></div>
+      </section>
+
+      <!-- Pause / Outcome Modal -->
+      <section id="status-modal" class="modal-backdrop hidden">
+        <div class="modal-card">
+          <div class="modal-kicker-row">
+            <span id="modal-kicker"></span>
+            <span id="modal-seed-pill" class="font-mono-tabular modal-seed-pill hidden"></span>
+          </div>
+          <h2 id="modal-title" class="font-display modal-title"></h2>
+          <p id="modal-subtitle" class="modal-subtitle"></p>
+
+          <div id="modal-daily-banner" class="modal-daily-banner hidden">
+            <div>
+              <div class="modal-daily-kicker">Daily Challenge Score</div>
+              <div
+                id="modal-daily-score"
+                class="font-mono-tabular modal-daily-score"
+                data-testid="daily-score"
+              ></div>
+            </div>
+            <div class="modal-daily-meta">
+              <div id="modal-new-best" class="modal-new-best hidden">New Daily Record</div>
+              <div id="modal-rank" class="font-mono-tabular modal-rank hidden"></div>
+            </div>
+          </div>
+
+          <div class="modal-metrics">
+            <div class="modal-metric-box">
+              <div class="modal-metric-label">Seams</div>
+              <div id="modal-seams" class="font-mono-tabular modal-metric-val"></div>
+            </div>
+            <div class="modal-metric-box">
+              <div id="modal-mid-label" class="modal-metric-label">Spool Left</div>
+              <div id="modal-mid-val" class="font-mono-tabular modal-metric-val"></div>
+            </div>
+            <div class="modal-metric-box">
+              <div class="modal-metric-label">Time</div>
+              <div id="modal-time" class="font-mono-tabular modal-metric-val"></div>
+            </div>
+          </div>
+
+          <div id="modal-leaderboard" class="modal-leaderboard hidden">
+            <div id="modal-leaderboard-title" class="modal-leaderboard-title"></div>
+            <div id="modal-leaderboard-list" class="modal-leaderboard-list"></div>
+          </div>
+
+          <div id="modal-actions" class="modal-actions"></div>
+        </div>
+      </section>
+    </main>
+
+    <script defer src="js/levels.js"></script>
+    <script defer src="js/physics.js"></script>
+    <script defer src="js/dailyChallenge.js"></script>
+    <script defer src="js/dailyLeaderboard.js"></script>
+    <script defer src="js/windChart.js"></script>
+    <script defer src="js/audio.js"></script>
+    <script defer src="js/renderer.js"></script>
+    <script defer src="js/ui.js"></script>
+    <script defer src="js/app.js"></script>
+  </body>
+</html>
