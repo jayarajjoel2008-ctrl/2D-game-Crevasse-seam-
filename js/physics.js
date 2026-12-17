@@ -1,8 +1,37 @@
 (() => {
   const CS = (window.CrevasseSeam = window.CrevasseSeam || {});
 
+  const SAFE_TENSION_LIMIT = 0.85;
+
   function canPairPolarity(a, b) {
     return a !== b;
+  }
+
+  function isThreadInCorniceDanger(bobbin, cornices) {
+    if (bobbin.hookState !== 'casting' && bobbin.hookState !== 'hooked') {
+      return false;
+    }
+    for (const cornice of cornices) {
+      if (cornice.laneIndex !== bobbin.laneIndex) continue;
+      if (cornice.phase !== 'telegraph' && cornice.phase !== 'shearing') {
+        continue;
+      }
+      if (
+        segmentIntersectsRect(
+          bobbin.x,
+          bobbin.y + 18,
+          bobbin.hookPos.x,
+          bobbin.hookPos.y,
+          cornice.x,
+          cornice.yStart,
+          cornice.width,
+          cornice.yEnd - cornice.yStart
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function computeWindForce(baseForce, gustAmplitude, gustPeriod, elapsed) {
@@ -330,7 +359,9 @@
         bobbin.hookVel.x += state.wind.currentForce * 1.15 * dt;
         bobbin.hookPos.x += bobbin.hookVel.x * dt;
         bobbin.hookPos.y += bobbin.hookVel.y * dt;
-        bobbin.threadTension = 0.65;
+        bobbin.threadTension = isThreadInCorniceDanger(bobbin, state.cornices)
+          ? 0.92
+          : 0.62;
         bobbin.wheelAngle += dt * 10;
 
         const hitBlock = findHookableBlock(
@@ -384,6 +415,13 @@
           bobbin.hookState = 'retracting';
           bobbin.hookedBlockId = null;
         } else {
+          const windLoad = Math.min(
+            0.28,
+            Math.abs(state.wind.currentForce) * 0.0055
+          );
+          const inDanger = isThreadInCorniceDanger(bobbin, state.cornices);
+          let targetTension;
+
           if (isActive && intent.winding) {
             const dx = bobbin.x - hookedBlk.x;
             const dy = bobbin.y + 34 - hookedBlk.y;
@@ -392,7 +430,7 @@
             hookedBlk.vx += (dx / dist) * pullAccel * dt;
             hookedBlk.vy += (dy / dist) * pullAccel * dt;
             bobbin.wheelAngle -= dt * 13;
-            bobbin.threadTension = 1.0;
+            targetTension = 0.72 + windLoad + (inDanger ? 0.25 : 0);
           } else {
             const dx = bobbin.x - hookedBlk.x;
             const dy = bobbin.y + 42 - hookedBlk.y;
@@ -401,8 +439,10 @@
               hookedBlk.vx += (dx / dist) * 180 * dt;
               hookedBlk.vy += (dy / dist) * 180 * dt;
             }
-            bobbin.threadTension = 0.45;
+            targetTension = 0.42 + windLoad * 0.65 + (inDanger ? 0.46 : 0);
           }
+          bobbin.threadTension +=
+            (targetTension - bobbin.threadTension) * Math.min(1, dt * 10);
           bobbin.hookPos.x = hookedBlk.x;
           bobbin.hookPos.y = hookedBlk.y;
         }
@@ -628,6 +668,30 @@
       }
     }
 
+    state.tensionWarningCooldown = Math.max(
+      0,
+      (state.tensionWarningCooldown || 0) - dt
+    );
+    const overTensionBobbin = state.bobbins.find(
+      (b) => b.threadTension > SAFE_TENSION_LIMIT
+    );
+    if (overTensionBobbin) {
+      if (state.tensionWarningCooldown <= 0) {
+        state.tensionWarningCooldown = 0.85;
+        events.push({
+          type: 'tensionWarning',
+          x: overTensionBobbin.x,
+          y: overTensionBobbin.y,
+          laneIndex: overTensionBobbin.laneIndex,
+        });
+      }
+    } else {
+      state.tensionWarningCooldown = Math.min(
+        state.tensionWarningCooldown,
+        0.15
+      );
+    }
+
     const isActivelyWinding =
       intent.winding &&
       (activeBobbin.hookState === 'hooked' ||
@@ -723,6 +787,13 @@
     const corniceGraceRemaining =
       dormantTimers.length > 0 ? Math.max(0, Math.min(...dormantTimers)) : 0;
 
+    const activeBobbin = state.bobbins[state.activeLane] || state.bobbins[0];
+    const maxTension = state.bobbins.reduce(
+      (m, b) => Math.max(m, b.threadTension),
+      0
+    );
+    const threadTension = activeBobbin ? activeBobbin.threadTension : 0;
+
     return {
       levelId: state.levelId,
       levelName: state.levelName,
@@ -746,6 +817,9 @@
       nextShearCountdown: computeNextShearCountdown(state.cornices),
       upcomingShearWindows: projectCorniceShearWindows(state.cornices, 4.5),
       peakGustThreshold: computePeakGustThreshold(state.wind),
+      threadTension,
+      safeTensionLimit: SAFE_TENSION_LIMIT,
+      tensionWarning: maxTension > SAFE_TENSION_LIMIT,
       corniceWarning,
       corniceGraceRemaining,
       outcome: state.outcome,
@@ -756,6 +830,7 @@
     };
   }
 
+  CS.SAFE_TENSION_LIMIT = SAFE_TENSION_LIMIT;
   CS.canPairPolarity = canPairPolarity;
   CS.computeWindForce = computeWindForce;
   CS.computeWindFromState = computeWindFromState;

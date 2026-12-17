@@ -502,7 +502,9 @@
   ) {
     ctx.save();
     const isCritical = spoolRatio < 0.2;
-    const pulse = isCritical ? 0.5 + 0.5 * Math.sin(elapsed * 8.5) : 0;
+    const isOverTension = bobbin.threadTension > (CS.SAFE_TENSION_LIMIT || 0.85);
+    const pulse =
+      isCritical || isOverTension ? 0.5 + 0.5 * Math.sin(elapsed * 8.5) : 0;
 
     if (isActive && bobbin.hookState === 'idle') {
       const dirX = Math.cos(bobbin.aimAngle);
@@ -537,26 +539,30 @@
       const sag = (1 - bobbin.threadTension) * 18;
 
       ctx.save();
-      if (isCritical) {
+      if (isCritical || isOverTension) {
         ctx.shadowColor = `rgba(244, 63, 94, ${0.65 + pulse * 0.35})`;
         ctx.shadowBlur = 8 + pulse * 10;
       }
-      ctx.strokeStyle = isCritical
-        ? pulse > 0.5
-          ? '#FB7185'
-          : '#FCD34D'
-        : bobbin.threadTension > 0.7
-        ? '#FCD34D'
-        : '#F8FAFC';
+      ctx.strokeStyle =
+        isCritical || isOverTension
+          ? pulse > 0.5
+            ? '#FB7185'
+            : '#FCD34D'
+          : bobbin.threadTension > 0.7
+          ? '#FCD34D'
+          : '#F8FAFC';
       ctx.lineWidth =
-        2.6 + bobbin.threadTension * 1.2 + (isCritical ? pulse * 0.9 : 0);
+        2.6 +
+        bobbin.threadTension * 1.2 +
+        (isCritical || isOverTension ? pulse * 0.9 : 0);
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.quadraticCurveTo(midX, midY + sag, endX, endY);
       ctx.stroke();
       ctx.restore();
 
-      ctx.fillStyle = isCritical && pulse > 0.5 ? '#FB7185' : '#F59E0B';
+      ctx.fillStyle =
+        (isCritical || isOverTension) && pulse > 0.5 ? '#FB7185' : '#F59E0B';
       ctx.beginPath();
       ctx.arc(endX, endY, 6, 0, Math.PI * 2);
       ctx.fill();

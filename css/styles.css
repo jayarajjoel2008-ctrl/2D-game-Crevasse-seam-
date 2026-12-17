@@ -742,6 +742,61 @@ input {
   color: rgba(224, 242, 254, 0.85);
 }
 
+/* Flashing Tension Warning Alert */
+.hud-tension-alert {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.375rem 0.875rem;
+  border-radius: 9999px;
+  background: rgba(127, 29, 29, 0.9);
+  border: 1px solid rgba(251, 113, 133, 0.85);
+  color: #ffe4e6;
+  font-size: 0.75rem;
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.65);
+  pointer-events: none;
+}
+
+.hud-tension-alert.is-flashing {
+  animation: tensionAlertFlash 0.48s ease-in-out infinite alternate;
+}
+
+.tension-alert-icon {
+  color: #fde047;
+  font-size: 0.875rem;
+}
+
+.tension-alert-text {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.tension-alert-pct {
+  padding: 0.0625rem 0.375rem;
+  border-radius: 9999px;
+  background: rgba(244, 63, 94, 0.35);
+  color: #fef08a;
+  font-weight: 700;
+}
+
+@keyframes tensionAlertFlash {
+  from {
+    opacity: 0.72;
+    transform: scale(0.99);
+    background: rgba(127, 29, 29, 0.85);
+    box-shadow: 0 0 10px rgba(244, 63, 94, 0.45);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.02);
+    background: rgba(190, 18, 60, 0.95);
+    box-shadow: 0 0 24px rgba(251, 113, 133, 0.95), 0 0 40px rgba(245, 158, 11, 0.4);
+  }
+}
+
 /* Status Modal */
 .modal-backdrop {
   position: fixed;

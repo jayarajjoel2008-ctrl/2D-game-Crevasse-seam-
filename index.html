@@ -261,6 +261,23 @@
           </div>
         </div>
 
+        <!-- Flashing Tension Shear-Limit Warning Alert -->
+        <div
+          id="hud-tension-alert"
+          role="alert"
+          aria-live="assertive"
+          data-testid="hud-tension-alert"
+          class="hud-tension-alert hidden"
+        >
+          <span class="tension-alert-icon" aria-hidden="true">⚠</span>
+          <span id="hud-tension-alert-text" class="font-display tension-alert-text">
+            TENSION OVER SAFE SHEAR LIMIT
+          </span>
+          <span id="hud-tension-pct" class="font-mono-tabular tension-alert-pct">
+            95%
+          </span>
+        </div>
+
         <!-- On-Screen Touch D-Pad & Action Controls (mobile / touch devices) -->
         <div
           id="touch-controls"

@@ -176,6 +176,15 @@
       this.rumble(58 * jitter, 38, 0.56, 0.11, 0.03);
     }
 
+    /**
+     * Crisp metallic wire-tension warning chime when bobbin thread tension
+     * exceeds safe shear limits.
+     */
+    playTensionWarning() {
+      this.tone(987.77, 1046.5, 0.11, 'triangle', 0.085, 0);
+      this.tone(1318.51, 1396.91, 0.14, 'sine', 0.095, 0.07);
+    }
+
     playCorniceShear() {
       const jitter = 0.95 + Math.random() * 0.1;
       this.crack(1700 * jitter, 0.095, 0.11, 0);

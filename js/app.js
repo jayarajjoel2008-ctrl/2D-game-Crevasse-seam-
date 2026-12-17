@@ -410,6 +410,9 @@
           (next.upcomingShearWindows || []).length &&
         (prevWin && prevWin.startOffset) === (nextWin && nextWin.startOffset) &&
         prev.activeLane === next.activeLane &&
+        prev.tensionWarning === next.tensionWarning &&
+        Math.round((prev.threadTension || 0) * 100) ===
+          Math.round((next.threadTension || 0) * 100) &&
         prev.corniceWarning === next.corniceWarning &&
         Math.ceil(prev.corniceGraceRemaining) ===
           Math.ceil(next.corniceGraceRemaining) &&
@@ -498,6 +501,9 @@
           } else if (ev.type === 'corniceWarning') {
             CS.soundEngine.playAvalancheWarning();
             particles.burst(ev.x, ev.y + 8, 6, 65, '#E2F1FA', 'snow');
+          } else if (ev.type === 'tensionWarning') {
+            CS.soundEngine.playTensionWarning();
+            particles.burst(ev.x, ev.y + 16, 4, 95, '#FB7185', 'spark');
           } else if (ev.type === 'corniceShear') {
             CS.soundEngine.playCorniceShear();
             particles.burst(ev.x, ev.y + 18, 12, 135, '#F8FAFC', 'snow');

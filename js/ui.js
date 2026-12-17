@@ -30,6 +30,9 @@
     const restartBtn = document.getElementById('restart-btn');
     const pauseBtn = document.getElementById('pause-btn');
     const hudGuidance = document.getElementById('hud-guidance');
+    const hudTensionAlert = document.getElementById('hud-tension-alert');
+    const hudTensionAlertText = document.getElementById('hud-tension-alert-text');
+    const hudTensionPct = document.getElementById('hud-tension-pct');
 
     const dpadUp = document.getElementById('dpad-up');
     const dpadDown = document.getElementById('dpad-down');
@@ -331,6 +334,23 @@
       const singleLane = hud.laneCount <= 1;
       if (dpadUp) dpadUp.classList.toggle('is-disabled', singleLane);
       if (dpadDown) dpadDown.classList.toggle('is-disabled', singleLane);
+
+      if (hudTensionAlert) {
+        if (hud.tensionWarning) {
+          hudTensionAlert.classList.remove('hidden');
+          hudTensionAlert.classList.add('is-flashing');
+          const pct = Math.min(120, Math.round((hud.threadTension || 0) * 100));
+          if (hudTensionPct) hudTensionPct.textContent = `${pct}%`;
+          if (hudTensionAlertText) {
+            hudTensionAlertText.textContent = hud.corniceWarning
+              ? 'SHEAR CORRIDOR TENSION — EASE OR DROP (X)'
+              : 'TENSION OVER SAFE SHEAR LIMIT';
+          }
+        } else {
+          hudTensionAlert.classList.add('hidden');
+          hudTensionAlert.classList.remove('is-flashing');
+        }
+      }
 
       if (hud.corniceWarning) {
         hudGuidance.textContent =

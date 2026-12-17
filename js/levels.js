@@ -423,6 +423,7 @@
       outcomeReason: '',
       hitstopTimer: 0,
       shakeTrauma: 0,
+      tensionWarningCooldown: 0,
       shearCount: 0,
       repelCount: 0,
       cues: [],
