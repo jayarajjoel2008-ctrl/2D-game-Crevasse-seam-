@@ -355,6 +355,9 @@
         next.windHistory[next.windHistory.length - 1] &&
         next.windHistory[next.windHistory.length - 1].time;
 
+      const prevWin = prev.upcomingShearWindows && prev.upcomingShearWindows[0];
+      const nextWin = next.upcomingShearWindows && next.upcomingShearWindows[0];
+
       return !(
         prev.levelId === next.levelId &&
         prev.lockedCount === next.lockedCount &&
@@ -364,6 +367,9 @@
         prev.windHistory.length === next.windHistory.length &&
         prevLatest === nextLatest &&
         prev.nextShearCountdown === next.nextShearCountdown &&
+        (prev.upcomingShearWindows || []).length ===
+          (next.upcomingShearWindows || []).length &&
+        (prevWin && prevWin.startOffset) === (nextWin && nextWin.startOffset) &&
         prev.activeLane === next.activeLane &&
         prev.corniceWarning === next.corniceWarning &&
         Math.ceil(prev.corniceGraceRemaining) ===

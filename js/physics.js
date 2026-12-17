@@ -670,6 +670,48 @@
     return Number.isFinite(soonest) ? soonest : null;
   }
 
+  function projectCorniceShearWindows(cornices, horizonSec = 4.5) {
+    const windows = [];
+    for (const c of cornices) {
+      let offset = 0;
+      let phase = c.phase;
+      let remaining = Math.max(0, c.timer);
+
+      for (let guard = 0; guard < 16 && offset < horizonSec; guard++) {
+        const span = Math.min(remaining, horizonSec - offset);
+        if (span > 0.01 && (phase === 'telegraph' || phase === 'shearing')) {
+          windows.push({
+            startOffset: Number(offset.toFixed(2)),
+            endOffset: Number((offset + span).toFixed(2)),
+            phase,
+            laneIndex: c.laneIndex,
+          });
+        }
+        offset += remaining;
+        if (phase === 'dormant' || phase === 'cooldown') {
+          phase = 'telegraph';
+          remaining = Math.max(0.1, c.telegraphDuration);
+        } else if (phase === 'telegraph') {
+          phase = 'shearing';
+          remaining = Math.max(0.1, c.shearDuration);
+        } else {
+          phase = 'cooldown';
+          remaining = Math.max(0.1, c.safeDuration);
+        }
+      }
+    }
+    return windows.sort((a, b) => a.startOffset - b.startOffset);
+  }
+
+  function computePeakGustThreshold(wind) {
+    const maxAbs = Math.max(
+      Math.abs(wind.baseForce + wind.gustAmplitude),
+      Math.abs(wind.baseForce - wind.gustAmplitude),
+      Math.abs(wind.currentForce)
+    );
+    return Number(Math.max(18, maxAbs * 0.72).toFixed(1));
+  }
+
   function buildHudSnapshot(state) {
     const lockedCount = state.slots.filter((s) => s.locked).length;
     const corniceWarning = state.cornices.some(
@@ -702,6 +744,8 @@
       windGustSequence: state.wind.gustSequence,
       windHistory: state.windHistory.slice(),
       nextShearCountdown: computeNextShearCountdown(state.cornices),
+      upcomingShearWindows: projectCorniceShearWindows(state.cornices, 4.5),
+      peakGustThreshold: computePeakGustThreshold(state.wind),
       corniceWarning,
       corniceGraceRemaining,
       outcome: state.outcome,
@@ -722,5 +766,7 @@
   CS.evaluateOutcome = evaluateOutcome;
   CS.stepSimulation = stepSimulation;
   CS.computeNextShearCountdown = computeNextShearCountdown;
+  CS.projectCorniceShearWindows = projectCorniceShearWindows;
+  CS.computePeakGustThreshold = computePeakGustThreshold;
   CS.buildHudSnapshot = buildHudSnapshot;
 })();

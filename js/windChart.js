@@ -2,8 +2,20 @@
   const CS = (window.CrevasseSeam = window.CrevasseSeam || {});
 
   const FORECAST_STEP_SEC = 0.75;
-  const FORECAST_STEPS = 4;
+  const FORECAST_STEPS = 6; // +4.5s lookahead
+  const FORECAST_HORIZON = FORECAST_STEP_SEC * FORECAST_STEPS;
   const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function classifyOffsetShearPhase(windows, offsetSec) {
+    let matched = null;
+    for (const w of windows || []) {
+      if (offsetSec >= w.startOffset && offsetSec <= w.endOffset) {
+        if (w.phase === 'shearing') return 'shearing';
+        matched = 'telegraph';
+      }
+    }
+    return matched;
+  }
 
   function buildWindChartSeries(hud) {
     const history =
@@ -18,20 +30,43 @@
             },
           ];
 
+    const anchorTime = history[history.length - 1].time;
+    const peakThreshold =
+      typeof hud.peakGustThreshold === 'number'
+        ? hud.peakGustThreshold
+        : Math.max(
+            18,
+            Math.max(
+              Math.abs(hud.windBaseForce + hud.windGustAmplitude),
+              Math.abs(hud.windBaseForce - hud.windGustAmplitude)
+            ) * 0.72
+          );
+    const upcomingWindows = hud.upcomingShearWindows || [];
+
     const series = history.map((sample, index) => {
       const isNow = index === history.length - 1;
       const roundedVel = Number(sample.velocity.toFixed(1));
+      const offsetSec = Number((sample.time - anchorTime).toFixed(2));
+      const shearPhase = isNow
+        ? classifyOffsetShearPhase(upcomingWindows, 0) ||
+          (sample.shearActive ? 'shearing' : null)
+        : sample.shearActive
+        ? 'shearing'
+        : null;
+
       return {
         label: isNow ? 'Now' : `${sample.time.toFixed(1)}s`,
         time: sample.time,
+        offsetSec,
         velocity: roundedVel,
         gust: Number(sample.gust.toFixed(1)),
         forecast: isNow ? roundedVel : null,
-        shearActive: sample.shearActive,
+        shearActive: Boolean(sample.shearActive),
+        shearPhase,
+        isPeakGust: Math.abs(roundedVel) >= peakThreshold,
       };
     });
 
-    const anchorTime = history[history.length - 1].time;
     const windState = {
       baseForce: hud.windBaseForce,
       gustAmplitude: hud.windGustAmplitude,
@@ -41,16 +76,23 @@
     };
 
     for (let i = 1; i <= FORECAST_STEPS; i++) {
-      const offset = i * FORECAST_STEP_SEC;
+      const offset = Number((i * FORECAST_STEP_SEC).toFixed(2));
       const futureTime = anchorTime + offset;
-      const predicted = CS.computeWindFromState(windState, futureTime);
+      const predicted = Number(
+        CS.computeWindFromState(windState, futureTime).toFixed(1)
+      );
+      const shearPhase = classifyOffsetShearPhase(upcomingWindows, offset);
+
       series.push({
         label: `+${offset.toFixed(1)}s`,
         time: Number(futureTime.toFixed(2)),
+        offsetSec: offset,
         velocity: null,
         gust: null,
-        forecast: Number(predicted.toFixed(1)),
-        shearActive: false,
+        forecast: predicted,
+        shearActive: shearPhase === 'shearing',
+        shearPhase,
+        isPeakGust: Math.abs(predicted) >= peakThreshold,
       });
     }
 
@@ -87,6 +129,63 @@
     return 'Steady';
   }
 
+  /**
+   * Computes upcoming warning markers: cornice shear sweep starts and the
+   * strongest predicted wind gust peak across the +4.5s forecast horizon.
+   */
+  function extractWarningMarkers(hud, series) {
+    const markers = [];
+    const windows = hud.upcomingShearWindows || [];
+
+    for (const w of windows) {
+      if (w.phase === 'shearing' && w.startOffset <= FORECAST_HORIZON) {
+        markers.push({
+          kind: 'shear',
+          offsetSec: w.startOffset,
+          label: `Shear +${w.startOffset.toFixed(1)}s`,
+        });
+      }
+    }
+
+    // If no active shearing onset falls inside +4.5s, mark upcoming telegraph warning onset
+    if (markers.length === 0) {
+      for (const w of windows) {
+        if (w.phase === 'telegraph' && w.startOffset <= FORECAST_HORIZON) {
+          markers.push({
+            kind: 'telegraph',
+            offsetSec: w.startOffset,
+            label: `Warn +${w.startOffset.toFixed(1)}s`,
+          });
+          break;
+        }
+      }
+    }
+
+    // Locate peak wind gust in the forecast window
+    let peakPt = null;
+    let peakMag = -1;
+    for (const pt of series) {
+      if (pt.offsetSec > 0 && pt.forecast !== null && pt.isPeakGust) {
+        const mag = Math.abs(pt.forecast);
+        if (mag > peakMag) {
+          peakMag = mag;
+          peakPt = pt;
+        }
+      }
+    }
+
+    if (peakPt) {
+      markers.push({
+        kind: 'peak',
+        offsetSec: peakPt.offsetSec,
+        velocity: peakPt.forecast,
+        label: `Peak ${Math.round(Math.abs(peakPt.forecast))}kt`,
+      });
+    }
+
+    return markers;
+  }
+
   function svgEl(tag, attrs = {}) {
     const el = document.createElementNS(SVG_NS, tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -96,8 +195,8 @@
   }
 
   /**
-   * Vanilla SVG wind velocity & gust history chart with +3s lookahead forecast
-   * and interactive pointer tooltip.
+   * Vanilla SVG wind velocity & gust history chart with +4.5s lookahead forecast,
+   * highlighted shear windows, warning triangle markers, and hover tooltip.
    */
   function createWindGustChart(hostEl) {
     hostEl.innerHTML = `
@@ -116,7 +215,8 @@
         <div class="wind-legend-items">
           <span class="wind-legend-item"><span class="wind-swatch wind-swatch-vel"></span>Vel</span>
           <span class="wind-legend-item"><span class="wind-swatch wind-swatch-gust"></span>Gust</span>
-          <span class="wind-legend-item"><span class="wind-swatch wind-swatch-forecast"></span>+3s</span>
+          <span class="wind-legend-item"><span class="wind-swatch wind-swatch-forecast"></span>+4.5s</span>
+          <span class="wind-legend-item wind-legend-shear"><span class="wind-swatch wind-swatch-shear"></span>Shear</span>
         </div>
         <span class="font-mono-tabular wind-trend" data-role="trend">Steady</span>
       </div>
@@ -136,7 +236,7 @@
     const VB_H = 50;
     const PAD_L = 24;
     const PAD_R = 4;
-    const PAD_T = 4;
+    const PAD_T = 6;
     const PAD_B = 4;
     const PLOT_W = VB_W - PAD_L - PAD_R;
     const PLOT_H = VB_H - PAD_T - PAD_B;
@@ -157,9 +257,14 @@
       if (pt.forecast !== null && pt.velocity === null) {
         rows.push(`Forecast: ${pt.forecast} kt`);
       }
-      tooltipEl.innerHTML = `<div class="wind-tip-label">${pt.label}</div><div>${rows.join(
-        ' · '
-      )}</div>`;
+      const tags = [];
+      if (pt.shearPhase === 'shearing') tags.push('⚠ SHEAR');
+      else if (pt.shearPhase === 'telegraph') tags.push('⚠ Warning');
+      if (pt.isPeakGust) tags.push('Peak Gust');
+
+      tooltipEl.innerHTML = `<div class="wind-tip-label">${pt.label}${
+        tags.length ? ` · <span class="wind-tip-warn">${tags.join(' · ')}</span>` : ''
+      }</div><div>${rows.join(' · ')}</div>`;
       tooltipEl.classList.remove('hidden');
     }
 
@@ -185,6 +290,7 @@
       latestSeries = series;
       const [minY, maxY] = computeWindDomain(hud);
       const trend = describeGustTrend(hud);
+      const markers = extractWarningMarkers(hud, series);
 
       const windDir = hud.windForce >= 0 ? '→' : '←';
       const windAbs = Math.round(Math.abs(hud.windForce));
@@ -193,7 +299,7 @@
 
       const shearSoon =
         hud.corniceWarning ||
-        (hud.nextShearCountdown !== null && hud.nextShearCountdown <= 2.5);
+        (hud.nextShearCountdown !== null && hud.nextShearCountdown <= 3.5);
       shearPillEl.className = `font-mono-tabular wind-shear-pill ${
         shearSoon ? 'is-alert' : ''
       }`;
@@ -206,8 +312,18 @@
       const xFor = (i) =>
         PAD_L + (series.length <= 1 ? 0 : (i / (series.length - 1)) * PLOT_W);
       const spanY = Math.max(1, maxY - minY);
-      const yFor = (val) =>
-        PAD_T + (1 - (val - minY) / spanY) * PLOT_H;
+      const yFor = (val) => PAD_T + (1 - (val - minY) / spanY) * PLOT_H;
+
+      const nowIdx = Math.max(
+        0,
+        series.findIndex((pt) => pt.label === 'Now')
+      );
+      const xNow = xFor(nowIdx);
+      const forecastSpanW = xFor(series.length - 1) - xNow;
+      const xForOffset = (offsetSec) =>
+        xNow +
+        (Math.max(0, Math.min(FORECAST_HORIZON, offsetSec)) / FORECAST_HORIZON) *
+          forecastSpanW;
 
       svg.innerHTML = '';
 
@@ -235,6 +351,38 @@
       );
       defs.appendChild(grad);
       svg.appendChild(defs);
+
+      // Highlighted upcoming wind shear windows (telegraph warning & active shearing)
+      for (const w of hud.upcomingShearWindows || []) {
+        const x1 = xForOffset(w.startOffset);
+        const x2 = xForOffset(w.endOffset);
+        const bandW = Math.max(2, x2 - x1);
+        const isShearing = w.phase === 'shearing';
+
+        svg.appendChild(
+          svgEl('rect', {
+            x: x1.toFixed(1),
+            y: PAD_T,
+            width: bandW.toFixed(1),
+            height: PLOT_H,
+            fill: isShearing
+              ? 'rgba(244, 63, 94, 0.25)'
+              : 'rgba(245, 158, 11, 0.14)',
+            'data-shear-band': w.phase,
+          })
+        );
+        svg.appendChild(
+          svgEl('line', {
+            x1: x1.toFixed(1),
+            y1: PAD_T,
+            x2: (x1 + bandW).toFixed(1),
+            y2: PAD_T,
+            stroke: isShearing ? '#FB7185' : '#FBBF24',
+            'stroke-width': isShearing ? '2' : '1.2',
+            'stroke-dasharray': isShearing ? '' : '2 2',
+          })
+        );
+      }
 
       // Y-axis reference labels
       const ticks = [maxY, Math.round((maxY + minY) * 0.5), minY];
@@ -268,22 +416,18 @@
       }
 
       // "Now" divider line
-      const nowIdx = series.findIndex((pt) => pt.label === 'Now');
-      if (nowIdx >= 0) {
-        const xNow = xFor(nowIdx);
-        svg.appendChild(
-          svgEl('line', {
-            x1: xNow,
-            y1: PAD_T,
-            x2: xNow,
-            y2: VB_H - PAD_B,
-            stroke: 'rgba(251, 191, 36, 0.65)',
-            'stroke-width': '1.5',
-          })
-        );
-      }
+      svg.appendChild(
+        svgEl('line', {
+          x1: xNow,
+          y1: PAD_T,
+          x2: xNow,
+          y2: VB_H - PAD_B,
+          stroke: 'rgba(251, 191, 36, 0.65)',
+          'stroke-width': '1.5',
+        })
+      );
 
-      // Velocity area + line
+      // Velocity area + line + gust + forecast curves
       const velPts = [];
       const gustPts = [];
       const forecastPts = [];
@@ -297,11 +441,16 @@
       if (velPts.length >= 2) {
         const baseY = minY <= 0 && maxY >= 0 ? yFor(0) : yFor(minY);
         const lineD = velPts
-          .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`)
+          .map(
+            (p, idx) =>
+              `${idx === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`
+          )
           .join(' ');
         const areaD = `${lineD} L${velPts[velPts.length - 1][0].toFixed(
           1
-        )},${baseY.toFixed(1)} L${velPts[0][0].toFixed(1)},${baseY.toFixed(1)} Z`;
+        )},${baseY.toFixed(1)} L${velPts[0][0].toFixed(1)},${baseY.toFixed(
+          1
+        )} Z`;
 
         svg.appendChild(
           svgEl('path', {
@@ -323,7 +472,10 @@
 
       if (gustPts.length >= 2) {
         const gustD = gustPts
-          .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`)
+          .map(
+            (p, idx) =>
+              `${idx === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`
+          )
           .join(' ');
         svg.appendChild(
           svgEl('path', {
@@ -339,7 +491,10 @@
 
       if (forecastPts.length >= 2) {
         const fD = forecastPts
-          .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`)
+          .map(
+            (p, idx) =>
+              `${idx === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`
+          )
           .join(' ');
         svg.appendChild(
           svgEl('path', {
@@ -354,6 +509,48 @@
         );
       }
 
+      // Warning markers for upcoming shear windows & peak wind gusts
+      for (const m of markers) {
+        const mx = xForOffset(m.offsetSec);
+        if (m.kind === 'shear' || m.kind === 'telegraph') {
+          const color = m.kind === 'shear' ? '#FB7185' : '#FBBF24';
+          svg.appendChild(
+            svgEl('line', {
+              x1: mx.toFixed(1),
+              y1: PAD_T,
+              x2: mx.toFixed(1),
+              y2: VB_H - PAD_B,
+              stroke: color,
+              'stroke-width': '1',
+              'stroke-dasharray': '2 2',
+            })
+          );
+          // Warning triangle marker at top of shear window
+          svg.appendChild(
+            svgEl('polygon', {
+              points: `${mx.toFixed(1)},${PAD_T - 4} ${(mx - 3.2).toFixed(
+                1
+              )},${PAD_T + 2} ${(mx + 3.2).toFixed(1)},${PAD_T + 2}`,
+              fill: color,
+              'data-warning-marker': m.kind,
+            })
+          );
+        } else if (m.kind === 'peak' && typeof m.velocity === 'number') {
+          const py = yFor(m.velocity);
+          svg.appendChild(
+            svgEl('circle', {
+              cx: mx.toFixed(1),
+              cy: py.toFixed(1),
+              r: '3',
+              fill: '#FBBF24',
+              stroke: '#0B1722',
+              'stroke-width': '1',
+              'data-warning-marker': 'peak',
+            })
+          );
+        }
+      }
+
       updateTooltip();
     }
 
@@ -363,5 +560,6 @@
   CS.buildWindChartSeries = buildWindChartSeries;
   CS.computeWindDomain = computeWindDomain;
   CS.describeGustTrend = describeGustTrend;
+  CS.extractWarningMarkers = extractWarningMarkers;
   CS.createWindGustChart = createWindGustChart;
 })();
