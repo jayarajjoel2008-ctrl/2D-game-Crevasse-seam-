@@ -3,6 +3,7 @@
 
   const POOL_SIZE = 420;
   const SNOW_COLOR = 'rgba(226, 242, 254, 0.85)';
+  const CRYSTAL_COLORS = ['#7DD3FC', '#BAE6FD', '#E0F2FE', '#FDE68A'];
 
   function computeSnowFlurryParams(windForce) {
     const absWind = Math.abs(windForce);
@@ -22,6 +23,7 @@
     constructor() {
       this.cursor = 0;
       this.snowAccum = 0;
+      this.castTrailAccum = 0;
       this.items = Array.from({ length: POOL_SIZE }, () => ({
         active: false,
         x: 0,
@@ -109,6 +111,65 @@
       return spawned;
     }
 
+    /**
+     * Emits glowing crystalline shard particles along a casting bobbin's
+     * shuttle tip and taut thread path.
+     */
+    emitCastingTrail(dt, bobbin) {
+      if (!bobbin || bobbin.hookState !== 'casting' || dt <= 0) return 0;
+      this.castTrailAccum = Math.min(this.castTrailAccum + dt, 0.08);
+
+      let spawned = 0;
+      const interval = 0.014;
+      while (this.castTrailAccum >= interval) {
+        this.castTrailAccum -= interval;
+        const hx = bobbin.hookPos.x;
+        const hy = bobbin.hookPos.y;
+        const vx = (bobbin.hookVel && bobbin.hookVel.x) || 0;
+        const vy = (bobbin.hookVel && bobbin.hookVel.y) || 0;
+
+        // Primary crystalline shard behind shuttle hook tip
+        const color =
+          CRYSTAL_COLORS[Math.floor(Math.random() * CRYSTAL_COLORS.length)];
+        const angle = Math.random() * Math.PI * 2;
+        const spin = (Math.random() - 0.5) * 9;
+        this.spawn(
+          hx + (Math.random() - 0.5) * 6,
+          hy + (Math.random() - 0.5) * 6,
+          -vx * 0.14 + (Math.random() - 0.5) * 38,
+          -vy * 0.14 + (Math.random() - 0.5) * 38,
+          0.38 + Math.random() * 0.26,
+          2.8 + Math.random() * 2.2,
+          color,
+          'crystal',
+          angle,
+          spin
+        );
+        spawned++;
+
+        // Secondary shimmer along the trailing thread span
+        if (Math.random() < 0.65) {
+          const t = 0.25 + Math.random() * 0.65;
+          const sx = bobbin.x + (hx - bobbin.x) * t;
+          const sy = bobbin.y + 16 + (hy - (bobbin.y + 16)) * t;
+          this.spawn(
+            sx + (Math.random() - 0.5) * 5,
+            sy + (Math.random() - 0.5) * 5,
+            (Math.random() - 0.5) * 24,
+            -12 + (Math.random() - 0.5) * 24,
+            0.28 + Math.random() * 0.2,
+            2.1 + Math.random() * 1.5,
+            '#BAE6FD',
+            'crystal',
+            Math.random() * Math.PI * 2,
+            (Math.random() - 0.5) * 8
+          );
+          spawned++;
+        }
+      }
+      return spawned;
+    }
+
     burst(x, y, count, speed, color, kind) {
       for (let i = 0; i < count; i++) {
         const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
@@ -121,7 +182,9 @@
           0.35 + Math.random() * 0.4,
           2.5 + Math.random() * 3.5,
           color,
-          kind
+          kind,
+          Math.random() * Math.PI * 2,
+          (Math.random() - 0.5) * 8
         );
       }
     }
@@ -161,6 +224,16 @@
           if (p.y > CS.WORLD_H + 30 || p.x < -80 || p.x > CS.WORLD_W + 80) {
             p.active = false;
           }
+          continue;
+        }
+
+        if (p.kind === 'crystal') {
+          p.vx += windForce * 0.25 * dt;
+          p.vx *= Math.pow(0.15, dt);
+          p.vy *= Math.pow(0.15, dt);
+          p.depth += p.phase * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
           continue;
         }
 
@@ -542,12 +615,17 @@
       if (isCritical || isOverTension) {
         ctx.shadowColor = `rgba(244, 63, 94, ${0.65 + pulse * 0.35})`;
         ctx.shadowBlur = 8 + pulse * 10;
+      } else if (bobbin.hookState === 'casting') {
+        ctx.shadowColor = 'rgba(125, 211, 252, 0.85)';
+        ctx.shadowBlur = 10;
       }
       ctx.strokeStyle =
         isCritical || isOverTension
           ? pulse > 0.5
             ? '#FB7185'
             : '#FCD34D'
+          : bobbin.hookState === 'casting'
+          ? '#BAE6FD'
           : bobbin.threadTension > 0.7
           ? '#FCD34D'
           : '#F8FAFC';
@@ -771,6 +849,35 @@
           ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.fill();
         }
+        continue;
+      }
+
+      if (p.kind === 'crystal') {
+        const twinkle = 0.75 + 0.25 * Math.sin(p.life * 28 + p.phase);
+        const r = p.size * (0.55 + 0.55 * lifeRatio);
+        ctx.save();
+        ctx.globalAlpha = lifeRatio * twinkle;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 10 * lifeRatio;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.depth);
+
+        // Diamond ice-crystal facet
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.35);
+        ctx.lineTo(r * 0.85, 0);
+        ctx.lineTo(0, r * 1.35);
+        ctx.lineTo(-r * 0.85, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp specular glint core
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(0.8, r * 0.32), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
         continue;
       }
 

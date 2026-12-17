@@ -481,6 +481,11 @@
                   selectLaneIndex: null,
                 };
           events.push(...CS.stepSimulation(sim, stepIntent, subDt));
+          for (const b of sim.bobbins) {
+            if (b.hookState === 'casting') {
+              particles.emitCastingTrail(subDt, b);
+            }
+          }
           particles.update(subDt, sim.wind.currentForce);
         }
 
@@ -488,6 +493,7 @@
           if (ev.type === 'cast') {
             CS.soundEngine.playCast();
             particles.burst(ev.x, ev.y + 16, 4, 80, '#FDE68A', 'spark');
+            particles.burst(ev.x, ev.y + 16, 7, 115, '#7DD3FC', 'crystal');
           } else if (ev.type === 'hook') {
             CS.soundEngine.playHook();
             particles.burst(ev.x, ev.y, 7, 110, '#FCD34D', 'spark');
