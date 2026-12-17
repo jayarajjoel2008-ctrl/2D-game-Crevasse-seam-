@@ -387,13 +387,17 @@ export const LEVELS: LevelConfig[] = [
   },
 ];
 
-export function createInitialSimulation(levelId: number): SimulationState {
-  const template = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
+export function createSimulationFromConfig(
+  template: LevelConfig
+): SimulationState {
   const clone = structuredClone(template);
 
   return {
     levelId: clone.id,
     levelName: clone.name,
+    isDailyChallenge: Boolean(clone.isDailyChallenge),
+    dailyDateKey: clone.dailyDateKey ?? null,
+    dailySeedCode: clone.dailySeedCode ?? null,
     elapsed: 0,
     spool: clone.maxSpool,
     maxSpool: clone.maxSpool,
@@ -426,4 +430,9 @@ export function createInitialSimulation(levelId: number): SimulationState {
     cues: [],
     nextCueId: 1,
   };
+}
+
+export function createInitialSimulation(levelId: number): SimulationState {
+  const template = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
+  return createSimulationFromConfig(template);
 }

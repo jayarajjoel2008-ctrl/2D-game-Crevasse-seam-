@@ -1,10 +1,14 @@
 import React from 'react';
+import { DailyScoreRecord } from '../game/dailyLeaderboard';
 import { GamePhase, HudSnapshot } from '../game/types';
 
 interface StatusModalProps {
   phase: GamePhase;
   hud: HudSnapshot;
   hasNextLevel: boolean;
+  isNewDailyBest: boolean;
+  dailyRank: number | null;
+  dailyLeaderboard: DailyScoreRecord[];
   onResume: () => void;
   onRestart: () => void;
   onNextLevel: () => void;
@@ -15,6 +19,9 @@ export const StatusModal: React.FC<StatusModalProps> = ({
   phase,
   hud,
   hasNextLevel,
+  isNewDailyBest,
+  dailyRank,
+  dailyLeaderboard,
   onResume,
   onRestart,
   onNextLevel,
@@ -30,8 +37,17 @@ export const StatusModal: React.FC<StatusModalProps> = ({
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#071019]/75">
       <div className="w-full max-w-md rounded-2xl bg-[#0D1E2E] border border-sky-200/20 p-6 sm:p-7 shadow-2xl">
-        <div className="text-xs font-semibold uppercase tracking-wider text-sky-300/80 mb-1">
-          Level {hud.levelId} · {hud.levelName}
+        <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-sky-300/80 mb-1">
+          <span>
+            {hud.isDailyChallenge
+              ? `Daily ${hud.dailyDateKey ?? ''} · ${hud.levelName}`
+              : `Level ${hud.levelId} · ${hud.levelName}`}
+          </span>
+          {hud.isDailyChallenge && hud.dailySeedCode && (
+            <span className="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded bg-sky-950 border border-sky-400/30 text-sky-200">
+              {hud.dailySeedCode}
+            </span>
+          )}
         </div>
         <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-50">
           {phase === 'paused'
@@ -45,6 +61,35 @@ export const StatusModal: React.FC<StatusModalProps> = ({
             ? 'Thread tension held steady. Resume whenever ready.'
             : hud.outcomeReason}
         </p>
+
+        {/* Competitive Daily Challenge Score Banner */}
+        {hud.isDailyChallenge && phase === 'gameover' && (
+          <div className="mt-4 rounded-xl bg-[#091521] border border-amber-400/30 px-4 py-3 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] uppercase tracking-wider text-amber-300/80 font-semibold">
+                Daily Challenge Score
+              </div>
+              <div
+                className="font-mono-tabular text-2xl font-extrabold text-amber-300 leading-tight"
+                data-testid="daily-score"
+              >
+                {hud.score} pts
+              </div>
+            </div>
+            <div className="text-right">
+              {isNewDailyBest && isVictory && (
+                <div className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                  New Daily Record
+                </div>
+              )}
+              {dailyRank !== null && isVictory && (
+                <div className="text-xs font-mono-tabular text-sky-200 mt-1">
+                  Board Rank #{dailyRank}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Mastery / Progress Metrics */}
         <div className="grid grid-cols-3 gap-2.5 my-5">
@@ -79,6 +124,30 @@ export const StatusModal: React.FC<StatusModalProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Daily Leaderboard Standings */}
+        {hud.isDailyChallenge && phase === 'gameover' && dailyLeaderboard.length > 0 && (
+          <div className="mb-5 rounded-xl bg-[#091521] border border-sky-200/10 p-3">
+            <div className="text-[10px] uppercase tracking-wider text-sky-300/80 font-semibold mb-1.5">
+              Daily High Scores ({hud.dailyDateKey})
+            </div>
+            <div className="space-y-1">
+              {dailyLeaderboard.slice(0, 4).map((entry, idx) => (
+                <div
+                  key={entry.id}
+                  className="flex items-center justify-between text-xs font-mono-tabular"
+                >
+                  <span className="text-slate-200 truncate">
+                    #{idx + 1} {entry.playerName}
+                  </span>
+                  <span className="text-amber-300 font-semibold shrink-0 ml-2">
+                    {entry.score} pts · {entry.elapsed.toFixed(1)}s
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Actions */}
         <div className="flex flex-col sm:flex-row gap-2.5">

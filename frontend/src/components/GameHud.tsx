@@ -42,7 +42,9 @@ export const GameHud: React.FC<GameHudProps> = ({
           {/* Level & Seams */}
           <div>
             <div className="text-[11px] uppercase tracking-wider text-sky-300/80 font-medium">
-              Level {hud.levelId} · Seams
+              {hud.isDailyChallenge
+                ? `Daily ${hud.dailyDateKey ?? ''} · Seams`
+                : `Level ${hud.levelId} · Seams`}
             </div>
             <div
               className="font-mono-tabular text-xl font-bold text-slate-50 leading-tight"

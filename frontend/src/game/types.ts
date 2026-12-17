@@ -74,11 +74,18 @@ export interface SnowCornice {
   shearProgress: number; // 0..1 during shearing
 }
 
+export interface WindGustSegment {
+  duration: number;
+  targetForce: number;
+  turbulence: number;
+}
+
 export interface WindState {
   baseForce: number; // px/s^2 horizontal
   gustAmplitude: number;
   gustPeriod: number;
   currentForce: number; // signed horizontal wind force
+  gustSequence?: WindGustSegment[];
 }
 
 export interface LaneLayout {
@@ -99,6 +106,9 @@ export interface LevelConfig {
   shearPenalty: number; // meters lost if thread is sheared
   lockBonus: number; // meters reclaimed on successful bridge lock
   wind: WindState;
+  isDailyChallenge?: boolean;
+  dailyDateKey?: string;
+  dailySeedCode?: string;
   lanes: LaneLayout[];
   bobbins: Bobbin[];
   slots: SeamSlot[];
@@ -141,6 +151,9 @@ export interface WindHistorySample {
 export interface SimulationState {
   levelId: number;
   levelName: string;
+  isDailyChallenge: boolean;
+  dailyDateKey: string | null;
+  dailySeedCode: string | null;
   elapsed: number;
   spool: number;
   maxSpool: number;
@@ -181,6 +194,9 @@ export interface InputIntent {
 export interface HudSnapshot {
   levelId: number;
   levelName: string;
+  isDailyChallenge: boolean;
+  dailyDateKey: string | null;
+  dailySeedCode: string | null;
   elapsed: number;
   spool: number;
   maxSpool: number;
@@ -193,6 +209,7 @@ export interface HudSnapshot {
   windBaseForce: number;
   windGustAmplitude: number;
   windGustPeriod: number;
+  windGustSequence?: WindGustSegment[];
   windHistory: WindHistorySample[];
   nextShearCountdown: number | null;
   corniceWarning: boolean;
@@ -200,4 +217,6 @@ export interface HudSnapshot {
   outcome: OutcomeKind;
   outcomeReason: string;
   shearCount: number;
+  repelCount: number;
+  score: number;
 }

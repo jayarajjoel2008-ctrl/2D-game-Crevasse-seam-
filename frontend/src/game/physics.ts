@@ -8,6 +8,7 @@ import {
   SeamSlot,
   SimulationState,
   SnowCornice,
+  WindState,
 } from './types';
 
 export interface SimEvent {
@@ -39,6 +40,68 @@ export function computeWindForce(
   if (gustPeriod <= 0) return baseForce;
   const phase = (elapsed / gustPeriod) * Math.PI * 2;
   return baseForce + Math.sin(phase) * gustAmplitude;
+}
+
+/**
+ * Evaluates signed horizontal wind force at `elapsed` seconds. When a seeded
+ * `gustSequence` is present (Daily Challenge), interpolates smoothly across
+ * randomized gust segments with deterministic micro-turbulence.
+ */
+export function computeWindFromState(wind: WindState, elapsed: number): number {
+  const seq = wind.gustSequence;
+  if (!seq || seq.length === 0) {
+    return computeWindForce(
+      wind.baseForce,
+      wind.gustAmplitude,
+      wind.gustPeriod,
+      elapsed
+    );
+  }
+
+  let totalCycle = 0;
+  for (const seg of seq) {
+    totalCycle += Math.max(0.2, seg.duration);
+  }
+  const wrapped = ((elapsed % totalCycle) + totalCycle) % totalCycle;
+
+  let accum = 0;
+  for (let i = 0; i < seq.length; i++) {
+    const seg = seq[i];
+    const dur = Math.max(0.2, seg.duration);
+    if (wrapped <= accum + dur || i === seq.length - 1) {
+      const prev = seq[(i - 1 + seq.length) % seq.length];
+      const localT = Math.max(0, Math.min(1, (wrapped - accum) / dur));
+      const smooth = 0.5 - 0.5 * Math.cos(Math.PI * localT);
+      const baseWave =
+        prev.targetForce + (seg.targetForce - prev.targetForce) * smooth;
+      const ripple = Math.sin(elapsed * 2.7 + i * 1.9) * seg.turbulence;
+      return baseWave + ripple;
+    }
+    accum += dur;
+  }
+  return wind.baseForce;
+}
+
+/**
+ * Calculates a deterministic competitive score from completion status,
+ * remaining spool, elapsed time, and clean-execution bonuses/penalties.
+ */
+export function computeChallengeScore(
+  state: Pick<
+    SimulationState,
+    'outcome' | 'spool' | 'elapsed' | 'shearCount' | 'repelCount' | 'slots'
+  >
+): number {
+  const lockedCount = state.slots.filter((s) => s.locked).length;
+  if (state.outcome !== 'victory') {
+    return Math.max(0, lockedCount * 150 - state.shearCount * 40);
+  }
+  const baseCompletion = 1000;
+  const spoolBonus = Math.round(Math.max(0, state.spool) * 18);
+  const speedBonus = Math.max(0, Math.round((120 - state.elapsed) * 15));
+  const cleanBonus = state.shearCount === 0 && state.repelCount === 0 ? 250 : 0;
+  const penalties = state.shearCount * 120 + state.repelCount * 40;
+  return Math.max(100, baseCompletion + spoolBonus + speedBonus + cleanBonus - penalties);
 }
 
 export function findHookableBlock(
@@ -214,21 +277,11 @@ export function stepSimulation(
   }
 
   // Update dynamic alpine wind & record rolling history
-  state.wind.currentForce = computeWindForce(
-    state.wind.baseForce,
-    state.wind.gustAmplitude,
-    state.wind.gustPeriod,
-    state.elapsed
-  );
+  state.wind.currentForce = computeWindFromState(state.wind, state.elapsed);
 
   while (state.elapsed >= state.nextWindSampleTime) {
     const sampleTime = Number(state.nextWindSampleTime.toFixed(2));
-    const sampleVelocity = computeWindForce(
-      state.wind.baseForce,
-      state.wind.gustAmplitude,
-      state.wind.gustPeriod,
-      sampleTime
-    );
+    const sampleVelocity = computeWindFromState(state.wind, sampleTime);
     const shearActive = state.cornices.some(
       (c) => c.phase === 'telegraph' || c.phase === 'shearing'
     );
@@ -636,6 +689,9 @@ export function buildHudSnapshot(state: SimulationState): HudSnapshot {
   return {
     levelId: state.levelId,
     levelName: state.levelName,
+    isDailyChallenge: state.isDailyChallenge,
+    dailyDateKey: state.dailyDateKey,
+    dailySeedCode: state.dailySeedCode,
     elapsed: state.elapsed,
     spool: state.spool,
     maxSpool: state.maxSpool,
@@ -648,6 +704,7 @@ export function buildHudSnapshot(state: SimulationState): HudSnapshot {
     windBaseForce: state.wind.baseForce,
     windGustAmplitude: state.wind.gustAmplitude,
     windGustPeriod: state.wind.gustPeriod,
+    windGustSequence: state.wind.gustSequence,
     windHistory: state.windHistory.slice(),
     nextShearCountdown: computeNextShearCountdown(state.cornices),
     corniceWarning,
@@ -655,5 +712,7 @@ export function buildHudSnapshot(state: SimulationState): HudSnapshot {
     outcome: state.outcome,
     outcomeReason: state.outcomeReason,
     shearCount: state.shearCount,
+    repelCount: state.repelCount,
+    score: computeChallengeScore(state),
   };
 }

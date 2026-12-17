@@ -1,4 +1,4 @@
-import { computeWindForce } from './physics';
+import { computeWindFromState } from './physics';
 import { HudSnapshot } from './types';
 
 export interface WindChartDatum {
@@ -44,15 +44,18 @@ export function buildWindChartSeries(hud: HudSnapshot): WindChartDatum[] {
   });
 
   const anchorTime = history[history.length - 1].time;
+  const windState = {
+    baseForce: hud.windBaseForce,
+    gustAmplitude: hud.windGustAmplitude,
+    gustPeriod: hud.windGustPeriod,
+    currentForce: hud.windForce,
+    gustSequence: hud.windGustSequence,
+  };
+
   for (let i = 1; i <= FORECAST_STEPS; i++) {
     const offset = i * FORECAST_STEP_SEC;
     const futureTime = anchorTime + offset;
-    const predicted = computeWindForce(
-      hud.windBaseForce,
-      hud.windGustAmplitude,
-      hud.windGustPeriod,
-      futureTime
-    );
+    const predicted = computeWindFromState(windState, futureTime);
     series.push({
       label: `+${offset.toFixed(1)}s`,
       time: Number(futureTime.toFixed(2)),
@@ -87,10 +90,14 @@ export function computeWindDomain(hud: HudSnapshot): [number, number] {
  * Returns whether absolute wind speed is currently building, easing, or cresting.
  */
 export function describeGustTrend(hud: HudSnapshot): 'Rising' | 'Easing' | 'Steady' {
-  const nextForce = computeWindForce(
-    hud.windBaseForce,
-    hud.windGustAmplitude,
-    hud.windGustPeriod,
+  const nextForce = computeWindFromState(
+    {
+      baseForce: hud.windBaseForce,
+      gustAmplitude: hud.windGustAmplitude,
+      gustPeriod: hud.windGustPeriod,
+      currentForce: hud.windForce,
+      gustSequence: hud.windGustSequence,
+    },
     hud.elapsed + FORECAST_STEP_SEC
   );
   const delta = Math.abs(nextForce) - Math.abs(hud.windForce);

@@ -8,8 +8,28 @@ import { GameHud } from './components/GameHud';
 import { StatusModal } from './components/StatusModal';
 import { TitleOverlay } from './components/TitleOverlay';
 import { soundEngine } from './game/audio';
+import {
+  createDailySimulation,
+  DAILY_CHALLENGE_LEVEL_ID,
+  generateDailyChallengeConfig,
+  getDailyDateKey,
+} from './game/dailyChallenge';
+import {
+  DailyScoreRecord,
+  fetchRemoteDailyLeaderboard,
+  loadCallsign,
+  loadLocalDailyBest,
+  recordLocalDailyScore,
+  saveCallsign,
+  submitRemoteDailyScore,
+} from './game/dailyLeaderboard';
 import { createInitialSimulation, LEVELS, WORLD_H, WORLD_W } from './game/levels';
-import { buildHudSnapshot, computeWindForce, stepSimulation } from './game/physics';
+import {
+  buildHudSnapshot,
+  computeChallengeScore,
+  computeWindFromState,
+  stepSimulation,
+} from './game/physics';
 import {
   computeViewportTransform,
   ParticlePool,
@@ -52,8 +72,27 @@ export default function App() {
       ? new URLSearchParams(window.location.search)
       : null;
   const initialAutoStart = initialParams?.get('autostart') === '1';
-  const initialLevelId =
-    Number(initialParams?.get('level')) === 2 ? 2 : 1;
+  const initialDaily = initialParams?.get('daily') === '1';
+  const requestedLevel = Number(initialParams?.get('level'));
+  const initialLevelId = initialDaily || requestedLevel === DAILY_CHALLENGE_LEVEL_ID
+    ? DAILY_CHALLENGE_LEVEL_ID
+    : requestedLevel === 2
+    ? 2
+    : 1;
+
+  const dailyDateKey = getDailyDateKey();
+  const dailyConfig = React.useMemo(
+    () => generateDailyChallengeConfig(dailyDateKey),
+    [dailyDateKey]
+  );
+
+  const createSimForLevel = useCallback(
+    (levelId: number) =>
+      levelId === DAILY_CHALLENGE_LEVEL_ID
+        ? createDailySimulation(dailyDateKey)
+        : createInitialSimulation(levelId),
+    [dailyDateKey]
+  );
 
   const [phase, setPhase] = useState<GamePhase>(
     initialAutoStart ? 'playing' : 'title'
@@ -62,14 +101,44 @@ export default function App() {
   const [bestTimes, setBestTimes] = useState<Record<number, number>>(() =>
     loadBestTimes()
   );
+  const [callsign, setCallsign] = useState<string>(() => loadCallsign());
+  const [dailyBestScore, setDailyBestScore] = useState<number>(
+    () => loadLocalDailyBest(dailyDateKey).bestScore
+  );
+  const [dailyBestTime, setDailyBestTime] = useState<number>(
+    () => loadLocalDailyBest(dailyDateKey).bestTime
+  );
+  const [dailyLeaderboard, setDailyLeaderboard] = useState<DailyScoreRecord[]>(
+    () => loadLocalDailyBest(dailyDateKey).entries
+  );
+  const [isNewDailyBest, setIsNewDailyBest] = useState<boolean>(false);
+  const [dailyRank, setDailyRank] = useState<number | null>(null);
   const [muted, setMuted] = useState<boolean>(false);
 
   const simRef = useRef<SimulationState>(
-    createInitialSimulation(initialLevelId)
+    initialLevelId === DAILY_CHALLENGE_LEVEL_ID
+      ? createDailySimulation(dailyDateKey)
+      : createInitialSimulation(initialLevelId)
   );
   const [hud, setHud] = useState<HudSnapshot>(() =>
     buildHudSnapshot(simRef.current)
   );
+  const callsignRef = useRef<string>(callsign);
+  useEffect(() => {
+    callsignRef.current = callsign;
+  }, [callsign]);
+
+  useEffect(() => {
+    let active = true;
+    fetchRemoteDailyLeaderboard(dailyDateKey).then((remote) => {
+      if (active && remote && remote.length > 0) {
+        setDailyLeaderboard(remote);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [dailyDateKey]);
 
   const phaseRef = useRef<GamePhase>(phase);
   const selectedLevelRef = useRef<number>(selectedLevel);
@@ -112,10 +181,12 @@ export default function App() {
         document.activeElement.blur();
       }
       clearInputs();
-      const nextSim = createInitialSimulation(levelId);
+      const nextSim = createSimForLevel(levelId);
       simRef.current = nextSim;
       particlesRef.current = new ParticlePool();
       targetBobbinXRef.current = null;
+      setIsNewDailyBest(false);
+      setDailyRank(null);
       setSelectedLevel(levelId);
       setHud(buildHudSnapshot(nextSim));
       setPhase('playing');
@@ -123,7 +194,7 @@ export default function App() {
       document.body.dataset.state = 'playing';
       canvasRef.current?.focus();
     },
-    [clearInputs]
+    [clearInputs, createSimForLevel]
   );
 
   const handlePauseToggle = useCallback(() => {
@@ -165,6 +236,10 @@ export default function App() {
       const code = e.code;
 
       if (phaseRef.current === 'title') {
+        const targetTag = (e.target as HTMLElement | null)?.tagName;
+        if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') {
+          return;
+        }
         if (code === 'Enter' || code === 'Space') {
           e.preventDefault();
           startLevel(selectedLevelRef.current);
@@ -304,12 +379,7 @@ export default function App() {
 
       if (curPhase === 'title') {
         sim.elapsed += totalDt;
-        sim.wind.currentForce = computeWindForce(
-          sim.wind.baseForce,
-          sim.wind.gustAmplitude,
-          sim.wind.gustPeriod,
-          sim.elapsed
-        );
+        sim.wind.currentForce = computeWindFromState(sim.wind, sim.elapsed);
         const b = sim.bobbins[0];
         if (b) {
           b.x = 760 + Math.sin(sim.elapsed * 0.65) * 140;
@@ -382,8 +452,31 @@ export default function App() {
             particles.burst(ev.x, ev.y, 16, 200, '#E0F2FE', 'thread');
           } else if (ev.type === 'victory') {
             soundEngine.playVictory();
-            const updated = saveBestTime(sim.levelId, sim.elapsed);
-            setBestTimes({ ...updated });
+            if (sim.isDailyChallenge && sim.dailyDateKey) {
+              const finalScore = computeChallengeScore(sim);
+              const payload = {
+                dateKey: sim.dailyDateKey,
+                playerName: saveCallsign(callsignRef.current),
+                score: finalScore,
+                elapsed: Number(sim.elapsed.toFixed(2)),
+                spoolRemaining: Number(sim.spool.toFixed(1)),
+                shearCount: sim.shearCount,
+              };
+              const { record, isNewBest } = recordLocalDailyScore(payload);
+              setDailyBestScore(record.bestScore);
+              setDailyBestTime(record.bestTime);
+              setDailyLeaderboard(record.entries);
+              setIsNewDailyBest(isNewBest);
+              submitRemoteDailyScore(payload).then((remote) => {
+                if (remote) {
+                  setDailyLeaderboard(remote.scores);
+                  setDailyRank(remote.rank);
+                }
+              });
+            } else {
+              const updated = saveBestTime(sim.levelId, sim.elapsed);
+              setBestTimes({ ...updated });
+            }
           } else if (ev.type === 'defeat') {
             soundEngine.playDefeat();
           }
@@ -529,7 +622,8 @@ export default function App() {
     setHud(buildHudSnapshot(simRef.current));
   };
 
-  const hasNextLevel = selectedLevel < LEVELS.length;
+  const hasNextLevel =
+    selectedLevel !== DAILY_CHALLENGE_LEVEL_ID && selectedLevel < LEVELS.length;
 
   return (
     <main className="relative w-full h-full overflow-hidden bg-[#0B1722]">
@@ -551,9 +645,18 @@ export default function App() {
         <TitleOverlay
           selectedLevel={selectedLevel}
           bestTimes={bestTimes}
+          dailyConfig={dailyConfig}
+          dailyBestScore={dailyBestScore}
+          dailyBestTime={dailyBestTime}
+          dailyLeaderboard={dailyLeaderboard}
+          callsign={callsign}
+          onChangeCallsign={(name) => {
+            setCallsign(name);
+            saveCallsign(name);
+          }}
           onSelectLevel={(id) => {
             setSelectedLevel(id);
-            simRef.current = createInitialSimulation(id);
+            simRef.current = createSimForLevel(id);
           }}
           onStart={() => startLevel(selectedLevel)}
         />
@@ -574,12 +677,15 @@ export default function App() {
         phase={phase}
         hud={hud}
         hasNextLevel={hasNextLevel}
+        isNewDailyBest={isNewDailyBest}
+        dailyRank={dailyRank}
+        dailyLeaderboard={dailyLeaderboard}
         onResume={handlePauseToggle}
         onRestart={() => startLevel(simRef.current.levelId)}
         onNextLevel={() => startLevel(simRef.current.levelId + 1)}
         onBackToTitle={() => {
           clearInputs();
-          const titleSim = createInitialSimulation(selectedLevel);
+          const titleSim = createSimForLevel(selectedLevel);
           simRef.current = titleSim;
           setHud(buildHudSnapshot(titleSim));
           setPhase('title');
