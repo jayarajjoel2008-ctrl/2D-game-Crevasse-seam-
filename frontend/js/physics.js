@@ -899,6 +899,113 @@
     return Number(Math.max(18, maxAbs * 0.72).toFixed(1));
   }
 
+  function computeAvalancheRiskAssessment(state, horizonSec = 6.5) {
+    const wind = state.wind || {
+      baseForce: 0,
+      gustAmplitude: 0,
+      gustPeriod: 6,
+      currentForce: 0,
+    };
+    const threshold = Math.max(30, computePeakGustThreshold(wind) * 0.88);
+    const stepSec = 0.5;
+    const count = Math.floor(horizonSec / stepSec);
+
+    let currentRun = 0;
+    let bestRun = 0;
+    let bestStartOffset = null;
+    let runStart = null;
+    let peakWind = Math.abs(wind.currentForce || 0);
+    let soonestHighOffset = null;
+
+    for (let i = 0; i <= count; i++) {
+      const offset = Number((i * stepSec).toFixed(2));
+      const speed = Math.abs(
+        computeWindFromState(wind, (state.elapsed || 0) + offset)
+      );
+      if (speed > peakWind) peakWind = speed;
+
+      if (speed >= threshold) {
+        if (soonestHighOffset === null) soonestHighOffset = offset;
+        if (runStart === null) runStart = offset;
+        currentRun++;
+        if (currentRun > bestRun) {
+          bestRun = currentRun;
+          bestStartOffset = runStart;
+        }
+      } else {
+        currentRun = 0;
+        runStart = null;
+      }
+    }
+
+    // Count recent sustained high-wind samples from windHistory
+    let recentHighSec = 0;
+    const history = Array.isArray(state.windHistory) ? state.windHistory : [];
+    for (let i = history.length - 1; i >= 0; i--) {
+      if (Math.abs(history[i].velocity || 0) >= threshold) {
+        recentHighSec += 0.25;
+      } else {
+        break;
+      }
+    }
+
+    const sustainedDurationSec = Number(
+      Math.max(bestRun * stepSec, recentHighSec).toFixed(1)
+    );
+    const soonestSurgeOffset =
+      soonestHighOffset !== null
+        ? soonestHighOffset
+        : bestStartOffset !== null
+        ? bestStartOffset
+        : horizonSec;
+
+    const nextShear = computeNextShearCountdown(state.cornices || []);
+    const imminentWallCollapse =
+      nextShear !== null && nextShear <= 2.5;
+
+    let level = 'low';
+    if (
+      sustainedDurationSec >= 1.0 &&
+      soonestSurgeOffset <= 2.5 &&
+      peakWind >= threshold
+    ) {
+      if (
+        (soonestSurgeOffset <= 0.5 &&
+          (peakWind >= 42 || sustainedDurationSec >= 2.0)) ||
+        (imminentWallCollapse && peakWind >= 36)
+      ) {
+        level = 'critical';
+      } else {
+        level = 'elevated';
+      }
+    }
+
+    const visible = level !== 'low';
+    const message =
+      level === 'critical'
+        ? imminentWallCollapse
+          ? 'AVALANCHE RISK CRITICAL — CREVASSE WALL COLLAPSE IMMINENT'
+          : 'AVALANCHE RISK CRITICAL — SUSTAINED GALE WALL INSTABILITY'
+        : level === 'elevated'
+        ? soonestSurgeOffset <= 0.5
+          ? 'AVALANCHE WARNING — SUSTAINED HIGH GUSTS THREATENING WALLS'
+          : `AVALANCHE WARNING — SUSTAINED GUST SURGE IN +${soonestSurgeOffset.toFixed(
+              1
+            )}s`
+        : 'Crevasse walls stable';
+
+    return {
+      visible,
+      level,
+      threshold: Number(threshold.toFixed(1)),
+      peakPredictedWind: Number(peakWind.toFixed(1)),
+      sustainedDurationSec,
+      soonestSurgeOffset: Number(soonestSurgeOffset.toFixed(1)),
+      imminentWallCollapse,
+      message,
+    };
+  }
+
   function buildHudSnapshot(state) {
     const lockedCount = state.slots.filter((s) => s.locked).length;
     const corniceWarning = state.cornices.some(
@@ -976,6 +1083,7 @@
       liveStatus,
       corniceWarning,
       corniceGraceRemaining,
+      avalancheRisk: computeAvalancheRiskAssessment(state),
       outcome: state.outcome,
       outcomeReason: state.outcomeReason,
       shearCount: state.shearCount,
@@ -1002,5 +1110,6 @@
   CS.computeNextShearCountdown = computeNextShearCountdown;
   CS.projectCorniceShearWindows = projectCorniceShearWindows;
   CS.computePeakGustThreshold = computePeakGustThreshold;
+  CS.computeAvalancheRiskAssessment = computeAvalancheRiskAssessment;
   CS.buildHudSnapshot = buildHudSnapshot;
 })();

@@ -35,6 +35,10 @@
     const restartBtn = document.getElementById('restart-btn');
     const pauseBtn = document.getElementById('pause-btn');
     const hudGuidance = document.getElementById('hud-guidance');
+    const hudAvalancheBanner = document.getElementById('hud-avalanche-banner');
+    const hudAvalancheBadge = document.getElementById('hud-avalanche-badge');
+    const hudAvalancheText = document.getElementById('hud-avalanche-text');
+    const hudAvalancheMetrics = document.getElementById('hud-avalanche-metrics');
     const hudTensionAlert = document.getElementById('hud-tension-alert');
     const hudTensionAlertText = document.getElementById('hud-tension-alert-text');
     const hudTensionPct = document.getElementById('hud-tension-pct');
@@ -488,6 +492,42 @@
       const singleLane = hud.laneCount <= 1;
       if (dpadUp) dpadUp.classList.toggle('is-disabled', singleLane);
       if (dpadDown) dpadDown.classList.toggle('is-disabled', singleLane);
+
+      if (hudAvalancheBanner) {
+        const risk = hud.avalancheRisk;
+        if (risk && risk.visible) {
+          hudAvalancheBanner.classList.remove('hidden');
+          hudAvalancheBanner.classList.toggle(
+            'is-elevated',
+            risk.level === 'elevated'
+          );
+          hudAvalancheBanner.classList.toggle(
+            'is-critical',
+            risk.level === 'critical'
+          );
+          if (hudAvalancheBadge) {
+            hudAvalancheBadge.textContent =
+              risk.level === 'critical'
+                ? 'WALL COLLAPSE RISK'
+                : 'AVALANCHE FORECAST';
+          }
+          if (hudAvalancheText) {
+            hudAvalancheText.textContent = risk.message;
+          }
+          if (hudAvalancheMetrics) {
+            const etaLabel =
+              risk.soonestSurgeOffset <= 0.5
+                ? 'NOW'
+                : `+${risk.soonestSurgeOffset.toFixed(1)}s`;
+            hudAvalancheMetrics.textContent = `${Math.round(
+              risk.peakPredictedWind
+            )} kt · ${risk.sustainedDurationSec.toFixed(1)}s · ${etaLabel}`;
+          }
+        } else {
+          hudAvalancheBanner.classList.add('hidden');
+          hudAvalancheBanner.classList.remove('is-elevated', 'is-critical');
+        }
+      }
 
       if (hudTensionAlert) {
         if (hud.tensionWarning) {

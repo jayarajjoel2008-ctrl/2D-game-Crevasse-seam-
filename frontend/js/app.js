@@ -459,6 +459,20 @@
         Math.round((prev.threadTension || 0) * 100) ===
           Math.round((next.threadTension || 0) * 100) &&
         prev.corniceWarning === next.corniceWarning &&
+        (prev.avalancheRisk && prev.avalancheRisk.level) ===
+          (next.avalancheRisk && next.avalancheRisk.level) &&
+        Math.round(
+          ((prev.avalancheRisk && prev.avalancheRisk.soonestSurgeOffset) || 0) * 2
+        ) ===
+          Math.round(
+            ((next.avalancheRisk && next.avalancheRisk.soonestSurgeOffset) || 0) * 2
+          ) &&
+        Math.round(
+          (prev.avalancheRisk && prev.avalancheRisk.peakPredictedWind) || 0
+        ) ===
+          Math.round(
+            (next.avalancheRisk && next.avalancheRisk.peakPredictedWind) || 0
+          ) &&
         Math.ceil(prev.corniceGraceRemaining) ===
           Math.ceil(next.corniceGraceRemaining) &&
         prev.outcome === next.outcome
