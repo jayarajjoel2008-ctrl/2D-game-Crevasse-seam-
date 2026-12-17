@@ -285,7 +285,65 @@
   let cachedBgW = 0;
   let cachedBgH = 0;
 
-  function drawBackground(ctx, canvasW, canvasH, elapsed, windForce, isTitle) {
+  function drawMountainRange(
+    ctx,
+    canvasW,
+    canvasH,
+    peaks,
+    parallaxX,
+    bodyColor,
+    litColor,
+    shadowColor
+  ) {
+    // Base mountain silhouette
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath();
+    ctx.moveTo(-80, canvasH);
+    for (let i = 0; i < peaks.length; i++) {
+      ctx.lineTo(peaks[i][0] * canvasW + parallaxX, peaks[i][1] * canvasH);
+    }
+    ctx.lineTo(canvasW + 80, canvasH);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3D directional lighting facets (sunlit left ridges, shadowed right faces)
+    for (let i = 1; i < peaks.length - 1; i += 2) {
+      const lx = peaks[i - 1][0] * canvasW + parallaxX;
+      const ly = peaks[i - 1][1] * canvasH;
+      const px = peaks[i][0] * canvasW + parallaxX;
+      const py = peaks[i][1] * canvasH;
+      const rx = peaks[i + 1][0] * canvasW + parallaxX;
+      const ry = peaks[i + 1][1] * canvasH;
+      const ridgeMidX = px + (rx - lx) * 0.06;
+      const ridgeBaseY = Math.max(ly, ry) + canvasH * 0.14;
+
+      ctx.fillStyle = litColor;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(px, py);
+      ctx.lineTo(ridgeMidX, ridgeBaseY);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = shadowColor;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(rx, ry);
+      ctx.lineTo(ridgeMidX, ridgeBaseY);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function drawBackground(
+    ctx,
+    canvasW,
+    canvasH,
+    elapsed,
+    windForce,
+    isTitle,
+    camera
+  ) {
     if (!cachedBgCanvas || cachedBgW !== canvasW || cachedBgH !== canvasH) {
       cachedBgCanvas = document.createElement('canvas');
       cachedBgCanvas.width = Math.max(1, Math.round(canvasW));
@@ -295,36 +353,128 @@
       const bctx = cachedBgCanvas.getContext('2d');
       if (bctx) {
         const grad = bctx.createLinearGradient(0, 0, 0, canvasH);
-        grad.addColorStop(0, '#0B1722');
-        grad.addColorStop(0.55, '#102436');
-        grad.addColorStop(1, '#08121C');
+        grad.addColorStop(0, '#050C15');
+        grad.addColorStop(0.38, '#0B1D30');
+        grad.addColorStop(0.72, '#13314B');
+        grad.addColorStop(1, '#07111C');
         bctx.fillStyle = grad;
         bctx.fillRect(0, 0, canvasW, canvasH);
 
-        bctx.fillStyle = '#132B40';
-        bctx.beginPath();
-        bctx.moveTo(0, canvasH * 0.48);
-        bctx.lineTo(canvasW * 0.14, canvasH * 0.28);
-        bctx.lineTo(canvasW * 0.29, canvasH * 0.42);
-        bctx.lineTo(canvasW * 0.48, canvasH * 0.21);
-        bctx.lineTo(canvasW * 0.66, canvasH * 0.39);
-        bctx.lineTo(canvasW * 0.84, canvasH * 0.24);
-        bctx.lineTo(canvasW, canvasH * 0.44);
-        bctx.lineTo(canvasW, canvasH);
-        bctx.lineTo(0, canvasH);
-        bctx.closePath();
-        bctx.fill();
+        // Distant alpine sky horizon glow
+        const horizonGlow = bctx.createRadialGradient(
+          canvasW * 0.25,
+          canvasH * 0.22,
+          10,
+          canvasW * 0.25,
+          canvasH * 0.22,
+          canvasW * 0.65
+        );
+        horizonGlow.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
+        horizonGlow.addColorStop(0.55, 'rgba(14, 116, 144, 0.05)');
+        horizonGlow.addColorStop(1, 'rgba(5, 12, 21, 0)');
+        bctx.fillStyle = horizonGlow;
+        bctx.fillRect(0, 0, canvasW, canvasH);
       }
     }
 
     ctx.drawImage(cachedBgCanvas, 0, 0, canvasW, canvasH);
 
+    const camX = (camera && camera.x) || 0;
+
+    // Subtle twinkling high-altitude stars
+    ctx.save();
+    for (let s = 0; s < 22; s++) {
+      const sx = (((s * 173 + 37) % 100) / 100) * canvasW;
+      const sy = (((s * 89 + 19) % 34) / 100) * canvasH;
+      const twinkle = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 1.6 + s * 2.1));
+      ctx.fillStyle = `rgba(224, 242, 254, ${twinkle.toFixed(2)})`;
+      ctx.fillRect(sx, sy, s % 3 === 0 ? 2 : 1.3, s % 3 === 0 ? 2 : 1.3);
+    }
+
+    // Dynamic swaying aurora / atmospheric light curtains
+    for (let a = 0; a < 3; a++) {
+      const sway = Math.sin(elapsed * 0.35 + a * 1.7) * (canvasW * 0.04);
+      const ax = canvasW * (0.2 + a * 0.3) + sway + camX * 0.15;
+      const beam = ctx.createLinearGradient(ax - 70, 0, ax + 110, canvasH * 0.55);
+      beam.addColorStop(0, 'rgba(56, 189, 248, 0)');
+      beam.addColorStop(
+        0.45,
+        a === 1 ? 'rgba(110, 231, 183, 0.045)' : 'rgba(56, 189, 248, 0.055)'
+      );
+      beam.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(ax - 60, 0);
+      ctx.lineTo(ax + 65, 0);
+      ctx.lineTo(ax + 190, canvasH * 0.55);
+      ctx.lineTo(ax + 20, canvasH * 0.55);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Far & near 3D-faceted parallax mountain ridges
+    drawMountainRange(
+      ctx,
+      canvasW,
+      canvasH,
+      [
+        [-0.08, 0.45],
+        [0.11, 0.25],
+        [0.25, 0.38],
+        [0.44, 0.17],
+        [0.61, 0.35],
+        [0.79, 0.2],
+        [0.95, 0.36],
+        [1.08, 0.46],
+      ],
+      camX * 0.28,
+      '#0E2235',
+      'rgba(96, 165, 250, 0.12)',
+      'rgba(4, 10, 18, 0.35)'
+    );
+
+    drawMountainRange(
+      ctx,
+      canvasW,
+      canvasH,
+      [
+        [-0.06, 0.54],
+        [0.08, 0.35],
+        [0.2, 0.46],
+        [0.34, 0.27],
+        [0.52, 0.44],
+        [0.69, 0.28],
+        [0.86, 0.43],
+        [1.06, 0.52],
+      ],
+      camX * 0.55,
+      '#132D45',
+      'rgba(147, 197, 253, 0.16)',
+      'rgba(5, 13, 22, 0.42)'
+    );
+
+    // Drifting alpine valley mist bands
     const windDir = windForce >= 0 ? 1 : -1;
     const windSpeed = 40 + Math.abs(windForce) * 3.8;
-    ctx.save();
+    const mistSpeed = 12 + Math.abs(windForce) * 1.1;
+    for (let m = 0; m < 4; m++) {
+      const my = canvasH * (0.36 + m * 0.12);
+      const mx =
+        (((m * 370 + elapsed * mistSpeed * windDir) % (canvasW + 460)) +
+          (canvasW + 460)) %
+          (canvasW + 460) -
+        230;
+      const mistGrad = ctx.createRadialGradient(mx, my, 12, mx, my, 210);
+      mistGrad.addColorStop(0, 'rgba(186, 230, 253, 0.08)');
+      mistGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+      ctx.fillStyle = mistGrad;
+      ctx.fillRect(mx - 220, my - 55, 440, 110);
+    }
+
+    // Dynamic wind ribbons in background space
     ctx.strokeStyle = isTitle
       ? 'rgba(186, 230, 253, 0.08)'
-      : 'rgba(186, 230, 253, 0.12)';
+      : 'rgba(186, 230, 253, 0.13)';
     ctx.lineWidth = 1.6;
     for (let i = 0; i < 12; i++) {
       const baseY = ((i * 73 + 45) % Math.max(80, canvasH - 60)) + 30;
@@ -355,10 +505,12 @@
     const x0 = 90;
     const w = CS.WORLD_W - 180;
 
+    // 3D Chasm recessed interior gradient
     const chasmGrad = ctx.createLinearGradient(0, topY, 0, botY);
-    chasmGrad.addColorStop(0, '#07131E');
-    chasmGrad.addColorStop(0.5, '#0D2134');
-    chasmGrad.addColorStop(1, '#091622');
+    chasmGrad.addColorStop(0, '#040C14');
+    chasmGrad.addColorStop(0.45, '#0C2135');
+    chasmGrad.addColorStop(0.85, '#0A1A2B');
+    chasmGrad.addColorStop(1, '#050D16');
     ctx.fillStyle = chasmGrad;
     drawRoundedRect(ctx, x0, topY, w, botY - topY, 16);
     ctx.fill();
@@ -367,15 +519,68 @@
     ctx.beginPath();
     ctx.roundRect(x0, topY, w, botY - topY, 16);
     ctx.clip();
+
+    // 3D Perspective left & right angled ice cliff walls
+    const wallW = 32;
+    const leftWallGrad = ctx.createLinearGradient(x0, 0, x0 + wallW, 0);
+    leftWallGrad.addColorStop(0, '#16354E');
+    leftWallGrad.addColorStop(1, 'rgba(10, 26, 43, 0)');
+    ctx.fillStyle = leftWallGrad;
+    ctx.beginPath();
+    ctx.moveTo(x0, topY);
+    ctx.lineTo(x0 + wallW, topY + 18);
+    ctx.lineTo(x0 + wallW * 0.72, botY - 12);
+    ctx.lineTo(x0, botY);
+    ctx.closePath();
+    ctx.fill();
+
+    const rightWallGrad = ctx.createLinearGradient(x0 + w - wallW, 0, x0 + w, 0);
+    rightWallGrad.addColorStop(0, 'rgba(10, 26, 43, 0)');
+    rightWallGrad.addColorStop(1, '#204A6C');
+    ctx.fillStyle = rightWallGrad;
+    ctx.beginPath();
+    ctx.moveTo(x0 + w, topY);
+    ctx.lineTo(x0 + w - wallW, topY + 18);
+    ctx.lineTo(x0 + w - wallW * 0.72, botY - 12);
+    ctx.lineTo(x0 + w, botY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Angled translucent ice strata ribs
     ctx.strokeStyle = 'rgba(125, 211, 252, 0.06)';
     ctx.lineWidth = 2;
     for (let gx = x0 + 30; gx < x0 + w; gx += 46) {
       ctx.beginPath();
       ctx.moveTo(gx, topY);
-      ctx.lineTo(gx - 12, botY);
+      ctx.lineTo(gx - 14, botY);
       ctx.stroke();
     }
 
+    // Volumetric swaying glacial light shafts inside the crevasse
+    for (let b = 0; b < 3; b++) {
+      const bx = x0 + w * (0.22 + b * 0.28) + Math.sin(state.elapsed * 0.6 + b) * 18;
+      const shaftGrad = ctx.createLinearGradient(bx - 30, topY, bx + 50, botY);
+      shaftGrad.addColorStop(0, 'rgba(125, 211, 252, 0.09)');
+      shaftGrad.addColorStop(0.6, 'rgba(56, 189, 248, 0.03)');
+      shaftGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = shaftGrad;
+      ctx.beginPath();
+      ctx.moveTo(bx - 34, topY);
+      ctx.lineTo(bx + 26, topY);
+      ctx.lineTo(bx + 84, botY);
+      ctx.lineTo(bx + 6, botY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Overhang cast shadow under the upper ice lip
+    const topShadow = ctx.createLinearGradient(0, topY, 0, topY + 38);
+    topShadow.addColorStop(0, 'rgba(2, 7, 14, 0.72)');
+    topShadow.addColorStop(1, 'rgba(2, 7, 14, 0)');
+    ctx.fillStyle = topShadow;
+    ctx.fillRect(x0, topY, w, 38);
+
+    // Flowing wind stream arrows inside the lane chasm
     const wf = state.wind.currentForce;
     const dir = wf >= 0 ? 1 : -1;
     const flowSpeed = 32 + Math.abs(wf) * 3.1;
@@ -395,22 +600,52 @@
     }
     ctx.restore();
 
+    // 3D Beveled Top Ice Shelf
     const shelfY = lane.railY - 14;
     const shelfH = topY - shelfY + 6;
-    ctx.fillStyle = isActive ? '#D9EFFB' : '#9EC7E0';
+    const shelfGrad = ctx.createLinearGradient(0, shelfY, 0, topY);
+    shelfGrad.addColorStop(0, isActive ? '#EAF7FF' : '#B5D9EE');
+    shelfGrad.addColorStop(1, isActive ? '#BDE3F9' : '#85B3D1');
+    ctx.fillStyle = shelfGrad;
     drawRoundedRect(ctx, x0 - 12, shelfY, w + 24, shelfH, 12);
     ctx.fill();
 
-    ctx.fillStyle = isActive ? '#6FAAD0' : '#4C7C9D';
+    // Specular sunlit top rim
+    ctx.strokeStyle = isActive ? 'rgba(255, 255, 255, 0.65)' : 'rgba(224, 242, 254, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x0, shelfY + 1);
+    ctx.lineTo(x0 + w, shelfY + 1);
+    ctx.stroke();
+
+    // Top shelf front beveled ice cliff lip
+    const lipGrad = ctx.createLinearGradient(0, topY - 14, 0, topY + 4);
+    lipGrad.addColorStop(0, isActive ? '#6BA9D1' : '#4E80A3');
+    lipGrad.addColorStop(1, isActive ? '#396F96' : '#2C5675');
+    ctx.fillStyle = lipGrad;
     drawRoundedRect(ctx, x0 - 12, topY - 14, w + 24, 18, 6);
     ctx.fill();
 
-    ctx.fillStyle = '#B8DFF3';
-    drawRoundedRect(ctx, x0 - 12, botY - 8, w + 24, 24, 10);
+    // 3D Perspective Glacial Floor Ledge
+    const floorGrad = ctx.createLinearGradient(0, botY - 12, 0, botY + 16);
+    floorGrad.addColorStop(0, '#D4EEFC');
+    floorGrad.addColorStop(0.55, '#92C7E6');
+    floorGrad.addColorStop(1, '#3D7399');
+    ctx.fillStyle = floorGrad;
+    drawRoundedRect(ctx, x0 - 12, botY - 10, w + 24, 26, 10);
     ctx.fill();
-    ctx.fillStyle = '#538CB3';
+
+    ctx.fillStyle = '#477FA6';
     drawRoundedRect(ctx, x0 - 12, botY + 6, w + 24, 10, 4);
     ctx.fill();
+
+    // Rail shadow & support stanchions
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.fillRect(140, lane.railY + 2, CS.WORLD_W - 280, 5);
+    ctx.fillStyle = '#334155';
+    for (let sx = 170; sx <= CS.WORLD_W - 170; sx += 140) {
+      ctx.fillRect(sx - 2, lane.railY + 2, 4, 9);
+    }
 
     ctx.fillStyle = '#1E293B';
     ctx.fillRect(140, lane.railY - 4, CS.WORLD_W - 280, 8);
@@ -490,6 +725,15 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Cast shadow & 3D extruded anchor
+      ctx.fillStyle = 'rgba(2, 8, 16, 0.5)';
+      drawRoundedRect(ctx, slot.x - 18, slot.anchorY - 10, 40, 26, 7);
+      ctx.fill();
+
+      ctx.fillStyle = anchorStyle.dark;
+      drawRoundedRect(ctx, slot.x - 20, slot.anchorY - 13, 40, 26, 7);
+      ctx.fill();
+
       ctx.fillStyle = anchorStyle.fill;
       drawRoundedRect(ctx, slot.x - 20, slot.anchorY - 16, 40, 26, 7);
       ctx.fill();
@@ -503,9 +747,20 @@
       ctx.textBaseline = 'middle';
       ctx.fillText(anchorStyle.symbol, slot.x, slot.anchorY - 3);
 
+      // 3D Recessed Capture Socket
+      const sockGrad = ctx.createRadialGradient(
+        slot.x - 4,
+        slot.y - 4,
+        2,
+        slot.x,
+        slot.y,
+        slot.radius * 0.72
+      );
+      sockGrad.addColorStop(0, 'rgba(3, 10, 18, 0.92)');
+      sockGrad.addColorStop(1, 'rgba(13, 33, 52, 0.78)');
       ctx.beginPath();
       ctx.arc(slot.x, slot.y, slot.radius * 0.72, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(11, 23, 34, 0.75)';
+      ctx.fillStyle = sockGrad;
       ctx.fill();
       ctx.setLineDash([5, 4]);
       ctx.strokeStyle = reqStyle.rim;
@@ -521,10 +776,39 @@
     ctx.restore();
   }
 
-  function drawPolarityBlock(ctx, blk, isHooked) {
+  function drawPolarityBlock(ctx, blk, isHooked, laneBottomY, elapsed, index) {
     const style = polarityColors(blk.polarity);
+
+    // Subtle natural hover bob when floating freely
+    const bobOffset =
+      blk.lockedSlotId === null && !isHooked
+        ? Math.sin(elapsed * 2.3 + index * 1.4) * 1.8
+        : 0;
+    const drawY = blk.y + bobOffset;
+
+    // 3D soft contact shadow projected onto the glacial floor ledge
+    if (blk.lockedSlotId === null) {
+      const heightAboveFloor = Math.max(0, laneBottomY - 6 - drawY);
+      const shadowScale = Math.max(0.35, 1 - heightAboveFloor / 260);
+      const shadowAlpha = Math.max(0.12, 0.45 * shadowScale);
+      ctx.save();
+      ctx.fillStyle = `rgba(3, 10, 18, ${shadowAlpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(
+        blk.x + 3,
+        laneBottomY - 3,
+        blk.radius * 1.05 * shadowScale,
+        5.5 * shadowScale,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.save();
-    ctx.translate(blk.x, blk.y);
+    ctx.translate(blk.x, drawY);
     ctx.scale(blk.snapScale, blk.snapScale);
 
     if (blk.repelFlash > 0) {
@@ -542,11 +826,22 @@
     }
 
     const r = blk.radius;
-    ctx.fillStyle = blk.repelFlash > 0 ? '#EF4444' : style.fill;
+
+    // 3D extruded underside depth bevel
+    ctx.fillStyle = blk.repelFlash > 0 ? '#991B1B' : style.dark;
+    drawRoundedRect(ctx, -r, -r + 4, r * 2, r * 2, 10);
+    ctx.fill();
+
+    // Lit front face gradient from upper-left directional light
+    const faceGrad = ctx.createLinearGradient(-r, -r, r, r);
+    faceGrad.addColorStop(0, blk.repelFlash > 0 ? '#F87171' : style.rim);
+    faceGrad.addColorStop(0.28, blk.repelFlash > 0 ? '#EF4444' : style.fill);
+    faceGrad.addColorStop(1, blk.repelFlash > 0 ? '#B91C1C' : style.dark);
+    ctx.fillStyle = faceGrad;
     drawRoundedRect(ctx, -r, -r, r * 2, r * 2, 10);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
     drawRoundedRect(ctx, -r + 4, -r + 4, r * 2 - 8, r - 4, 6);
     ctx.fill();
 
@@ -649,6 +944,14 @@
       ctx.stroke();
     }
 
+    // Cast shadow onto the ice shelf beneath the carriage
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 12, 22, 0.32)';
+    ctx.beginPath();
+    ctx.ellipse(bobbin.x + 2, bobbin.y + 18, 22, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     ctx.translate(bobbin.x, bobbin.y);
     const tilt = Math.max(-0.14, Math.min(0.14, (bobbin.vx || 0) * 0.00028));
     ctx.rotate(tilt);
@@ -673,7 +976,10 @@
       ctx.restore();
     }
 
-    ctx.fillStyle = isActive ? '#334155' : '#1E293B';
+    const carriageGrad = ctx.createLinearGradient(-22, -16, 22, 14);
+    carriageGrad.addColorStop(0, isActive ? '#475569' : '#334155');
+    carriageGrad.addColorStop(1, isActive ? '#1E293B' : '#0F172A');
+    ctx.fillStyle = carriageGrad;
     drawRoundedRect(ctx, -22, -16, 44, 30, 8);
     ctx.fill();
     ctx.strokeStyle = isActive
@@ -686,11 +992,19 @@
 
     ctx.save();
     ctx.rotate(bobbin.wheelAngle);
-    ctx.fillStyle = isActive
-      ? isCritical && pulse > 0.5
-        ? '#E11D48'
-        : '#D99B38'
-      : '#78623B';
+    const wheelGrad = ctx.createRadialGradient(-4, -5, 2, 0, -1, 13);
+    if (isActive && isCritical && pulse > 0.5) {
+      wheelGrad.addColorStop(0, '#FDA4AF');
+      wheelGrad.addColorStop(1, '#BE123C');
+    } else if (isActive) {
+      wheelGrad.addColorStop(0, '#FEF08A');
+      wheelGrad.addColorStop(0.65, '#D99B38');
+      wheelGrad.addColorStop(1, '#92400E');
+    } else {
+      wheelGrad.addColorStop(0, '#A68B5B');
+      wheelGrad.addColorStop(1, '#574628');
+    }
+    ctx.fillStyle = wheelGrad;
     ctx.beginPath();
     ctx.arc(0, -1, 13, 0, Math.PI * 2);
     ctx.fill();
@@ -758,7 +1072,34 @@
     }
 
     const jitterX = cornice.phase === 'telegraph' ? Math.sin(elapsed * 45) * 3 : 0;
-    ctx.fillStyle = cornice.phase === 'telegraph' ? '#FEF3C7' : '#E2F1FA';
+
+    // 3D shadowed cornice underside
+    ctx.fillStyle = 'rgba(30, 64, 96, 0.65)';
+    ctx.beginPath();
+    ctx.moveTo(cx + 4 + jitterX, cornice.yStart - 6);
+    ctx.lineTo(cx + cw + 4 + jitterX, cornice.yStart - 6);
+    ctx.lineTo(cx + cw - 10 + jitterX, cornice.yStart + 19);
+    ctx.lineTo(cx + cw * 0.65 + jitterX, cornice.yStart + 13);
+    ctx.lineTo(cx + cw * 0.35 + jitterX, cornice.yStart + 21);
+    ctx.lineTo(cx + 14 + jitterX, cornice.yStart + 14);
+    ctx.closePath();
+    ctx.fill();
+
+    const corniceGrad = ctx.createLinearGradient(
+      cx,
+      cornice.yStart - 10,
+      cx,
+      cornice.yStart + 16
+    );
+    corniceGrad.addColorStop(
+      0,
+      cornice.phase === 'telegraph' ? '#FFFBEB' : '#F4FAFF'
+    );
+    corniceGrad.addColorStop(
+      1,
+      cornice.phase === 'telegraph' ? '#FDE68A' : '#B9DFF5'
+    );
+    ctx.fillStyle = corniceGrad;
     ctx.beginPath();
     ctx.moveTo(cx + jitterX, cornice.yStart - 10);
     ctx.lineTo(cx + cw + jitterX, cornice.yStart - 10);
@@ -910,7 +1251,8 @@
       canvasHeight,
       state.elapsed,
       state.wind.currentForce,
-      isTitleMode
+      isTitleMode,
+      isTitleMode ? null : state.camera
     );
 
     ctx.save();
@@ -952,11 +1294,20 @@
       drawSeamSlot(ctx, slot, state.elapsed, bobbin.x);
     }
 
-    for (const blk of state.blocks) {
+    for (let i = 0; i < state.blocks.length; i++) {
+      const blk = state.blocks[i];
+      const lane = state.lanes[blk.laneIndex];
       const isHooked = state.bobbins.some(
         (b) => b.hookState === 'hooked' && b.hookedBlockId === blk.id
       );
-      drawPolarityBlock(ctx, blk, isHooked);
+      drawPolarityBlock(
+        ctx,
+        blk,
+        isHooked,
+        lane ? lane.crevasseBottomY : 600,
+        state.elapsed,
+        i
+      );
     }
 
     const spoolRatio = state.spool / Math.max(1, state.maxSpool);
@@ -998,6 +1349,20 @@
     }
 
     ctx.restore();
+
+    // Subtle atmospheric edge vignette framing the 3D scene
+    const vig = ctx.createRadialGradient(
+      canvasWidth * 0.5,
+      canvasHeight * 0.5,
+      Math.min(canvasWidth, canvasHeight) * 0.34,
+      canvasWidth * 0.5,
+      canvasHeight * 0.5,
+      Math.max(canvasWidth, canvasHeight) * 0.72
+    );
+    vig.addColorStop(0, 'rgba(4, 10, 18, 0)');
+    vig.addColorStop(1, 'rgba(4, 10, 18, 0.34)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
   }
 
   CS.computeSnowFlurryParams = computeSnowFlurryParams;
